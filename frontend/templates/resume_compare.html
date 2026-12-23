@@ -1,0 +1,114 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'resume' %}
+{% block title %}Compare Resumes — VoxAI{% endblock %}
+{% block topbar_title %}Resume Version Comparison{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Compare Resume Revisions</h1>
+    <p class="page-subtitle">Track skill coverage, resolved gaps, and score changes between two resume uploads.</p>
+  </div>
+  <a href="{{ url_for('resumes.list_resumes') }}" class="btn btn-secondary btn-sm">Back to Resumes</a>
+</div>
+
+<form method="GET" action="{{ url_for('resumes.compare_resumes') }}" class="card" style="margin-bottom:24px;">
+  <div class="grid-3" style="align-items:end;">
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" for="compare-left">Baseline Resume (Older)</label>
+      <select class="form-select" id="compare-left" name="left">
+        {% for item in resumes %}
+          <option value="{{ item.id }}" {% if item.id == left_resume.id %}selected{% endif %}>
+            {{ item.original_filename }} ({{ item.uploaded_at.strftime('%b %d') }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" for="compare-right">Revised Resume (Newer)</label>
+      <select class="form-select" id="compare-right" name="right">
+        {% for item in resumes %}
+          <option value="{{ item.id }}" {% if item.id == right_resume.id %}selected{% endif %}>
+            {{ item.original_filename }} ({{ item.uploaded_at.strftime('%b %d') }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Compare Versions</button>
+  </div>
+</form>
+
+<div class="grid-3" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Baseline Score</div>
+    <div class="stat-card-value">
+      {{ left_analysis.overall_score|round(1) ~ '%' if left_analysis and left_analysis.overall_score is not none else '—' }}
+    </div>
+    <span class="text-secondary" style="font-size:0.82rem;">{{ left_resume.original_filename }}</span>
+  </div>
+
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Revised Score</div>
+    <div class="stat-card-value text-accent">
+      {{ right_analysis.overall_score|round(1) ~ '%' if right_analysis and right_analysis.overall_score is not none else '—' }}
+    </div>
+    <span class="text-secondary" style="font-size:0.82rem;">{{ right_resume.original_filename }}</span>
+  </div>
+
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Score Change</div>
+    <div class="stat-card-value {% if score_delta is not none and score_delta >= 0 %}text-accent{% endif %}">
+      {% if score_delta is not none %}
+        {{ '+' if score_delta > 0 else '' }}{{ score_delta }}%
+      {% else %}
+        —
+      {% endif %}
+    </div>
+    <span class="badge badge-olive">{{ added_skills|length }} New Skills Added</span>
+  </div>
+</div>
+
+<div class="grid-3">
+  <div class="card">
+    <h2 style="font-size:1.08rem; margin-bottom:12px;">Newly Added Skills</h2>
+    {% if added_skills %}
+      <div class="skill-chip-list">
+        {% for skill in added_skills %}
+          <span class="badge badge-green">{{ skill }}</span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-secondary" style="font-size:0.88rem;">No new technical skills detected in the revised version.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1.08rem; margin-bottom:12px;">Resolved Skill Gaps</h2>
+    {% if resolved_gaps %}
+      <div class="skill-chip-list">
+        {% for gap in resolved_gaps %}
+          <span class="badge badge-green">{{ gap }}</span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-secondary" style="font-size:0.88rem;">No previously flagged gaps resolved between these versions.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1.08rem; margin-bottom:12px;">Consistent Core Skills</h2>
+    {% if shared_skills %}
+      <div class="skill-chip-list">
+        {% for skill in shared_skills %}
+          <span class="skill-chip">{{ skill }}</span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-secondary" style="font-size:0.88rem;">Run completed analyses on both resumes to compare skills.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% macro render_waveform(id='vox-wave', state='idle', bars=26) %}
+<div id="{{ id }}" class="waveform" data-state="{{ state }}" aria-label="Audio waveform visualization">
+  {% for i in range(bars) %}
+  <span class="wave-bar" style="animation-delay: {{ (i % 9) * 0.09 }}s;"></span>
+  {% endfor %}
+</div>
+{% endmacro %}

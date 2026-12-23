@@ -1,0 +1,181 @@
+{% extends "layouts/app_shell.html" %}
+{% from "components/mascot.html" import render_mascot %}
+
+{% set active_page = 'configure' %}
+{% block title %}Prepare Interview — {{ session_obj.job_role }} — VoxAI{% endblock %}
+{% block topbar_title %}Interview Preparation{% endblock %}
+
+{% block main_content %}
+{% set q_count = session_obj.questions|length %}
+{% set q_ready = q_count > 0 %}
+{% set q_pct = ((q_count / session_obj.total_questions) * 100)|round(0)|int if session_obj.total_questions else 0 %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Interview Preparation</h1>
+    <p class="page-subtitle">Review your configuration, generate tailored Gemini questions, and launch the interview room.</p>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a href="{{ url_for('interviews.list_interviews') }}" class="btn btn-secondary btn-sm">Interview History</a>
+    {% if session_obj.status != 'completed' %}
+      <a href="{{ url_for('interviews.edit_interview', session_id=session_obj.id) }}" class="btn btn-outline-green btn-sm">Edit Configuration</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="welcome-banner">
+  <div class="welcome-left">
+    {{ render_mascot(id='prep-mascot', size='md', state='speaking' if q_ready else 'listening') }}
+    <div>
+      <span class="badge {% if q_ready %}badge-green{% else %}badge-olive{% endif %}" style="margin-bottom:8px;">
+        {% if q_ready %}Questions Ready ({{ q_count }} / {{ session_obj.total_questions }}){% else %}Pending Question Generation{% endif %}
+      </span>
+      <h2 style="font-size:1.45rem; margin-bottom:4px;">{{ session_obj.job_role }}</h2>
+      <p class="text-secondary" style="font-size:0.92rem;">
+        {{ session_obj.interview_type }} Interview • {{ session_obj.difficulty }} Difficulty • {{ session_obj.duration }} Minutes • {{ session_obj.total_questions }} Questions
+      </p>
+    </div>
+  </div>
+  <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+    {% if session_obj.status != 'completed' %}
+      <a href="{{ url_for('interviews.edit_interview', session_id=session_obj.id) }}" class="btn btn-secondary">Edit Configuration</a>
+    {% endif %}
+    {% if q_ready %}
+      <a href="{{ url_for('workspace.interview_live', session_id=session_obj.id) }}" class="btn btn-primary btn-lg">Start Interview</a>
+    {% else %}
+      <button type="button" class="btn btn-secondary btn-lg" disabled aria-disabled="true" title="Generate questions first">
+        Start Interview
+      </button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Experience Level</div>
+    <div class="stat-card-value" style="font-size:1.25rem;">{{ session_obj.experience_level }}</div>
+  </div>
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Interview Type &amp; Difficulty</div>
+    <div class="stat-card-value text-accent" style="font-size:1.25rem;">{{ session_obj.interview_type }} • {{ session_obj.difficulty }}</div>
+  </div>
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Duration &amp; Question Count</div>
+    <div class="stat-card-value mono" style="font-size:1.25rem;">{{ session_obj.duration }}m / {{ session_obj.total_questions }} Qs</div>
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:24px;">
+  <div class="card">
+    <h2 style="font-size:1.12rem; margin-bottom:14px;">Selected Resume</h2>
+    {% if session_obj.resume %}
+      <div class="roadmap-item" style="justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-weight:600;">{{ session_obj.resume.original_filename }}</div>
+          <div class="text-secondary" style="font-size:0.84rem;">
+            {{ session_obj.resume.file_size_kb }} KB • Uploaded {{ session_obj.resume.uploaded_at.strftime('%b %d, %Y') }}
+          </div>
+        </div>
+        <a href="{{ url_for('resumes.resume_detail', resume_id=session_obj.resume.id) }}" class="btn btn-outline-green btn-sm">View Resume</a>
+      </div>
+    {% else %}
+      <div class="notice-banner">
+        <span>No resume attached to this interview session. Questions will be tailored to your target role and configuration.</span>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1.12rem; margin-bottom:14px;">Job Description</h2>
+    {% if session_obj.job_description %}
+      <p class="text-secondary" style="white-space:pre-wrap; font-size:0.9rem;">{{ session_obj.job_description }}</p>
+    {% else %}
+      <div class="notice-banner">
+        <span>No job description provided for this session.</span>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:16px; flex-wrap:wrap;">
+    <div>
+      <h2 style="font-size:1.2rem; margin-bottom:4px;">AI Interview Question Generator</h2>
+      <p class="text-secondary" style="font-size:0.88rem;">
+        {% if q_ready %}
+          {{ q_count }} of {{ session_obj.total_questions }} questions generated and saved for this session.
+        {% else %}
+          Generate {{ session_obj.total_questions }} tailored questions using Gemini before starting your interview.
+        {% endif %}
+      </p>
+    </div>
+
+    {% if session_obj.status != 'completed' %}
+      <form id="generate-questions-form" method="POST" action="{{ url_for('interviews.generate_questions', session_id=session_obj.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if q_ready %}
+          <input type="hidden" name="regenerate" value="1">
+          <button type="submit" id="btn-generate-questions" class="btn btn-outline-green">Regenerate Questions</button>
+        {% else %}
+          <button type="submit" id="btn-generate-questions" class="btn btn-primary">Generate Questions</button>
+        {% endif %}
+      </form>
+    {% endif %}
+  </div>
+
+  <div style="display:flex; justify-content:space-between; font-size:0.84rem; margin-bottom:6px;">
+    <span class="text-secondary">Question Generation Progress</span>
+    <span class="mono text-accent">{{ q_count }} / {{ session_obj.total_questions }} ({{ q_pct }}%)</span>
+  </div>
+  <div class="progress-track" style="margin-bottom:20px;">
+    <div class="progress-fill" style="width:{{ q_pct }}%;"></div>
+  </div>
+
+  {% if q_ready %}
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      {% for question in session_obj.questions %}
+        <div class="card" style="background:var(--bg-secondary); padding:18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
+            <span class="badge badge-green mono">Question {{ question.question_order }}</span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <span class="badge badge-olive">{{ question.question_type }}</span>
+              <span class="badge badge-olive">{{ question.difficulty or session_obj.difficulty }}</span>
+            </div>
+          </div>
+          <p style="font-size:0.98rem; font-weight:500;">{{ question.question_text }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="notice-banner">
+      <span><strong>Questions not generated yet.</strong> Click <strong>Generate Questions</strong> above to create personalized questions with Gemini. Start Interview unlocks once questions are ready.</span>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;">
+  <div>
+    <div style="font-weight:600; margin-bottom:4px;">
+      {% if q_ready %}
+        Your questions are ready — enter the Interview Room
+      {% else %}
+        Generate questions to unlock Start Interview
+      {% endif %}
+    </div>
+    <div class="text-secondary" style="font-size:0.88rem;">
+      Voice SpeechRecognition, SpeechSynthesis, and AI answer evaluation connect in Phases 8 and 9.
+    </div>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <form method="POST" action="{{ url_for('interviews.delete_interview', session_id=session_obj.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger btn-sm">Delete Session</button>
+    </form>
+    {% if q_ready %}
+      <a href="{{ url_for('workspace.interview_live', session_id=session_obj.id) }}" class="btn btn-primary btn-sm">Start Interview</a>
+    {% else %}
+      <button type="button" class="btn btn-secondary btn-sm" disabled aria-disabled="true">Start Interview</button>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

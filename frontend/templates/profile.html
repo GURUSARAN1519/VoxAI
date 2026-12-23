@@ -1,0 +1,105 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'profile' %}
+{% block title %}My Profile — VoxAI{% endblock %}
+{% block topbar_title %}Candidate Profile{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Candidate Profile</h1>
+    <p class="page-subtitle">Keep your education, target role, and experience level updated in SQLite.</p>
+  </div>
+  <span class="badge badge-green mono">{{ profile.completion_percentage }}% Complete</span>
+</div>
+
+<div class="grid-2" style="align-items:start;">
+  <form method="POST" action="{{ url_for('profile.view_profile') }}" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="source" value="profile">
+
+    <h2 style="font-size:1.15rem; margin-bottom:18px;">Personal &amp; Academic Details</h2>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="prof-full-name">Full Name</label>
+        <input class="form-input" id="prof-full-name" name="full_name" type="text" value="{{ current_user.full_name }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="prof-phone">Phone Number</label>
+        <input class="form-input" id="prof-phone" name="phone" type="text" value="{{ profile.phone or '' }}" placeholder="+91 98765 43210">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="prof-education">Education Level</label>
+        <input class="form-input" id="prof-education" name="education" type="text" value="{{ profile.education or '' }}" placeholder="Undergraduate / Graduate">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="prof-college">College / University</label>
+        <input class="form-input" id="prof-college" name="college" type="text" value="{{ profile.college or '' }}" placeholder="Institute or University Name">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="prof-degree">Degree / Major</label>
+        <input class="form-input" id="prof-degree" name="degree" type="text" value="{{ profile.degree or '' }}" placeholder="B.Tech Computer Science">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="prof-grad-year">Graduation Year</label>
+        <input class="form-input" id="prof-grad-year" name="graduation_year" type="number" min="1970" max="2040" value="{{ profile.graduation_year or '' }}" placeholder="2026">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="prof-target-role">Target Job Role</label>
+        <input class="form-input" id="prof-target-role" name="target_role" type="text" value="{{ profile.target_role or '' }}" placeholder="Python Backend Developer">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="prof-experience">Experience Level</label>
+        <select class="form-select" id="prof-experience" name="experience_level">
+          {% for level in experience_levels %}
+            <option value="{{ level }}" {% if (profile.experience_level or '') == level %}selected{% endif %}>
+              {{ level if level else 'Select experience level' }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="prof-bio">Short Bio / Career Summary</label>
+      <textarea class="form-textarea" id="prof-bio" name="bio" placeholder="Summarize your projects, interests, and career goals...">{{ profile.bio or '' }}</textarea>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-block">Save Profile Changes</button>
+  </form>
+
+  <div class="card">
+    <h2 style="font-size:1.15rem; margin-bottom:14px;">Profile Completeness</h2>
+    <div style="display:flex; justify-content:space-between; font-size:0.88rem; margin-bottom:8px;">
+      <span>{{ profile.filled_fields_count }} of {{ profile.COMPLETION_FIELDS|length }} profile fields filled</span>
+      <span class="mono text-accent">{{ profile.completion_percentage }}%</span>
+    </div>
+    <div class="progress-track" style="margin-bottom:20px;"><div class="progress-fill" style="width:{{ profile.completion_percentage }}%;"></div></div>
+
+    <div style="display:flex; flex-direction:column; gap:10px; font-size:0.9rem;">
+      <div class="toggle-row">
+        <span class="text-secondary">Account Email</span>
+        <strong>{{ current_user.email }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Member Since</span>
+        <strong>{{ current_user.created_at.strftime('%b %d, %Y') }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Last Profile Update</span>
+        <strong>{{ profile.updated_at.strftime('%b %d, %Y') if profile.updated_at else 'Just now' }}</strong>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

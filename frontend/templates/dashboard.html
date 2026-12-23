@@ -1,0 +1,170 @@
+{% extends "layouts/app_shell.html" %}
+{% from "components/mascot.html" import render_mascot %}
+
+{% set active_page = 'dashboard' %}
+{% block title %}Dashboard — VoxAI{% endblock %}
+{% block topbar_title %}Candidate Dashboard{% endblock %}
+
+{% block main_content %}
+<div class="welcome-banner">
+  <div class="welcome-left">
+    {{ render_mascot(id='dash-mascot', size='md', state='idle') }}
+    <div>
+      <span class="badge badge-green" style="margin-bottom:8px;">Active Workspace</span>
+      <h1 class="page-title" style="margin-bottom:4px;">Welcome back, {{ current_user.first_name if current_user else 'Candidate' }}</h1>
+      <p class="page-subtitle">
+        {% if profile and profile.target_role %}
+          Target Role: <strong style="color:var(--text-primary);">{{ profile.target_role }}</strong>
+          {% if profile.experience_level %} • {{ profile.experience_level }}{% endif %}
+        {% else %}
+          Complete your profile and configure a mock interview to get started.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  <div style="display:flex; gap:12px; flex-wrap:wrap;">
+    <a href="{{ url_for('resumes.list_resumes') }}" class="btn btn-secondary">Upload Resume</a>
+    <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary">New Interview</a>
+  </div>
+</div>
+
+<div class="grid-4" style="margin-bottom:24px;">
+  <div class="card card-interactive">
+    <div class="text-secondary" style="font-size:0.84rem;">Total Interview Sessions</div>
+    <div class="stat-card-value">{{ total_interviews }}</div>
+    <a href="{{ url_for('interviews.list_interviews') }}" style="font-size:0.82rem; color:var(--accent-primary);">View history &rarr;</a>
+  </div>
+
+  <div class="card card-interactive">
+    <div class="text-secondary" style="font-size:0.84rem;">Configured Interviews</div>
+    <div class="stat-card-value text-accent">{{ configured_interviews }}</div>
+    <span class="badge badge-olive">
+      {% if configured_interviews == 0 %}None pending{% else %}Sessions configured{% endif %}
+    </span>
+  </div>
+
+  <div class="card card-interactive">
+    <div class="text-secondary" style="font-size:0.84rem;">Completed Interviews</div>
+    <div class="stat-card-value">{{ completed_interviews }}</div>
+    <span class="badge badge-olive">
+      {% if total_interviews == 0 %}No sessions yet{% elif completed_interviews == 0 %}Ready to practice{% else %}Recorded in DB{% endif %}
+    </span>
+  </div>
+
+  <div class="card card-interactive">
+    <div class="text-secondary" style="font-size:0.84rem;">Average / Best Score</div>
+    <div class="stat-card-value text-accent">
+      {{ average_score ~ '%' if average_score is not none else '—' }}
+    </div>
+    <span class="text-secondary" style="font-size:0.82rem;">
+      {% if best_score is not none %}Best: {{ best_score }}% • {% endif %}{{ profile_completion }}% profile • {{ total_resumes }} resume(s)
+    </span>
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:24px;">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="font-size:1.15rem;">Profile Overview</h2>
+      <a href="{{ url_for('profile.view_profile') }}" style="font-size:0.85rem; color:var(--accent-primary);">Edit</a>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:10px; font-size:0.9rem;">
+      <div class="toggle-row">
+        <span class="text-secondary">Full Name</span>
+        <strong>{{ current_user.full_name }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">College / Institution</span>
+        <strong>{{ profile.college if profile and profile.college else 'Not set' }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Degree / Education</span>
+        <strong>{{ profile.degree if profile and profile.degree else (profile.education if profile and profile.education else 'Not set') }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Target Role</span>
+        <strong class="text-accent">{{ profile.target_role if profile and profile.target_role else 'Not set' }}</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="font-size:1.15rem;">Latest Resume</h2>
+      <a href="{{ url_for('resumes.list_resumes') }}" style="font-size:0.85rem; color:var(--accent-primary);">Manage</a>
+    </div>
+    {% if latest_resume %}
+      <div class="roadmap-item" style="margin-bottom:14px;">
+        <span class="badge badge-green">Saved</span>
+        <div>
+          <div style="font-weight:600;">{{ latest_resume.original_filename }}</div>
+          <div class="text-secondary" style="font-size:0.84rem;">
+            {{ latest_resume.file_type }} • {{ latest_resume.file_size_kb }} KB • Uploaded {{ latest_resume.uploaded_at.strftime('%b %d, %Y') }}
+          </div>
+        </div>
+      </div>
+      <a href="{{ url_for('resumes.resume_detail', resume_id=latest_resume.id) }}" class="btn btn-outline-green btn-sm">View Resume Analysis</a>
+    {% else %}
+      <div class="notice-banner" style="margin-bottom:14px;">
+        <span><strong>No resumes stored yet.</strong> Upload a PDF resume to analyze your skills and personalize interviews.</span>
+      </div>
+      <a href="{{ url_for('resumes.list_resumes') }}" class="btn btn-secondary btn-sm">Upload PDF Resume</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+    <h2 style="font-size:1.15rem;">Recent Interview Sessions</h2>
+    <a href="{{ url_for('interviews.list_interviews') }}" style="font-size:0.85rem; color:var(--accent-primary);">View All</a>
+  </div>
+
+  {% if recent_interviews %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Job Role</th>
+            <th>Type</th>
+            <th>Difficulty</th>
+            <th>Duration</th>
+            <th>Questions</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session_item in recent_interviews %}
+            <tr>
+              <td style="font-weight:600;">{{ session_item.job_role }}</td>
+              <td><span class="badge badge-olive">{{ session_item.interview_type }}</span></td>
+              <td class="text-secondary">{{ session_item.difficulty }}</td>
+              <td class="mono">{{ session_item.duration }}m</td>
+              <td class="mono">{{ session_item.total_questions }} Qs</td>
+              <td>
+                <span class="badge {% if session_item.status == 'completed' %}badge-green{% else %}badge-olive{% endif %}">
+                  {{ session_item.status|capitalize }}
+                </span>
+              </td>
+              <td class="text-secondary">{{ session_item.created_at.strftime('%b %d, %Y') }}</td>
+              <td>
+                {% if session_item.status != 'completed' %}
+                  <a href="{{ url_for('interviews.prepare_interview', session_id=session_item.id) }}" class="btn btn-outline-green btn-sm">Prepare</a>
+                {% else %}
+                  <a href="{{ url_for('interviews.interview_detail', session_id=session_item.id) }}" class="btn btn-secondary btn-sm">Details</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="notice-banner" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+      <span><strong>No interview sessions yet.</strong> Configure your first interview session to save it to your workspace.</span>
+      <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">New Interview</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

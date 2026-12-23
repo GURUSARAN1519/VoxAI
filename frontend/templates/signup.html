@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "components/mascot.html" import render_mascot %}
+
+{% block title %}Sign Up — VoxAI{% endblock %}
+
+{% block body_content %}
+{% include "components/navbar.html" %}
+
+<main class="auth-page">
+  <div class="auth-card" style="max-width:500px;">
+    <div class="auth-header">
+      <div style="display:flex; justify-content:center;">
+        {{ render_mascot(id='signup-mascot', size='sm', state='listening') }}
+      </div>
+      <h1>Create Your VoxAI Account</h1>
+      <p class="text-secondary" style="font-size:0.92rem;">Start practicing resume-tailored voice interviews</p>
+    </div>
+
+    {% include "components/flash_messages.html" %}
+
+    <form id="signup-form" method="POST" action="{{ url_for('auth.signup') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label class="form-label" for="signup-name">Full Name</label>
+        <input class="form-input" id="signup-name" name="full_name" type="text" value="{{ form_data.full_name if form_data else '' }}" placeholder="Aarav Rao" autocomplete="name" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="signup-email">Email Address</label>
+        <input class="form-input" id="signup-email" name="email" type="email" value="{{ form_data.email if form_data else '' }}" placeholder="aarav@university.edu" autocomplete="email" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="signup-password">Password</label>
+        <div class="input-with-action">
+          <input class="form-input" id="signup-password" name="password" type="password" placeholder="Minimum 8 characters" autocomplete="new-password" required>
+          <button type="button" class="input-action-btn" data-toggle-password="signup-password" aria-label="Show or hide password">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="password-meter"><div id="signup-strength-fill" class="password-meter-fill"></div></div>
+        <span id="signup-strength-label" class="form-hint">Use 8+ characters with numbers and symbols.</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="signup-confirm">Confirm Password</label>
+        <div class="input-with-action">
+          <input class="form-input" id="signup-confirm" name="confirm_password" type="password" placeholder="Re-enter password" autocomplete="new-password" required>
+          <button type="button" class="input-action-btn" data-toggle-password="signup-confirm" aria-label="Show or hide confirm password">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:22px;">
+        <label style="display:flex; align-items:flex-start; gap:10px; font-size:0.87rem; color:var(--text-secondary); cursor:pointer;">
+          <input id="signup-terms" type="checkbox" name="accept_terms" value="1" style="accent-color:var(--accent-primary); margin-top:4px;" required>
+          <span>I agree to the terms and conditions and acknowledge that my account details are stored securely for mock interview practice.</span>
+        </label>
+      </div>
+
+      <button type="submit" id="signup-submit-btn" class="btn btn-primary btn-block">Create Account</button>
+    </form>
+
+    <div style="margin-top:20px; text-align:center; font-size:0.9rem; color:var(--text-secondary);">
+      Already registered?
+      <a href="{{ url_for('auth.login') }}" style="color:var(--accent-primary); font-weight:600;">Log In</a>
+    </div>
+  </div>
+</main>
+{% endblock %}

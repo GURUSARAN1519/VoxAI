@@ -1,0 +1,153 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'history' %}
+{% block title %}{{ session_obj.job_role }} — Interview Details{% endblock %}
+{% block topbar_title %}Interview Session Details{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ session_obj.job_role }}</h1>
+    <p class="page-subtitle">
+      {{ session_obj.interview_type }} • {{ session_obj.difficulty }} • {{ session_obj.experience_level }} • Created {{ session_obj.created_at.strftime('%b %d, %Y') }}
+    </p>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a href="{{ url_for('interviews.list_interviews') }}" class="btn btn-secondary btn-sm">Back to History</a>
+    {% if session_obj.status != 'completed' %}
+      <a href="{{ url_for('interviews.edit_interview', session_id=session_obj.id) }}" class="btn btn-outline-green btn-sm">Edit Configuration</a>
+      <a href="{{ url_for('interviews.prepare_interview', session_id=session_obj.id) }}" class="btn btn-primary btn-sm">Prepare Interview</a>
+    {% else %}
+      <a href="{{ url_for('workspace.reports', session_id=session_obj.id) }}" class="btn btn-primary btn-sm">PDF Report</a>
+    {% endif %}
+    <form method="POST" action="{{ url_for('interviews.delete_interview', session_id=session_obj.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger btn-sm">Delete Session</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-4" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Status</div>
+    <div class="stat-card-value" style="font-size:1.3rem;">{{ session_obj.status|capitalize }}</div>
+  </div>
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Duration</div>
+    <div class="stat-card-value mono" style="font-size:1.3rem;">{{ session_obj.duration }} mins</div>
+  </div>
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Overall AI Score</div>
+    <div class="stat-card-value mono text-accent" style="font-size:1.3rem;">
+      {{ eval_summary.overall_score ~ '%' if eval_summary and eval_summary.overall_score is not none else 'Not evaluated' }}
+    </div>
+  </div>
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Linked Resume</div>
+    <div class="stat-card-value" style="font-size:1.05rem; padding-top:8px;">
+      {{ session_obj.resume.original_filename if session_obj.resume else 'None' }}
+    </div>
+  </div>
+</div>
+
+{% if session_obj.job_description %}
+  <div class="card" style="margin-bottom:24px;">
+    <h2 style="font-size:1.12rem; margin-bottom:10px;">Target Job Description</h2>
+    <p class="text-secondary" style="white-space:pre-wrap; font-size:0.92rem;">{{ session_obj.job_description }}</p>
+  </div>
+{% endif %}
+
+{% if session_obj.questions %}
+  {% set ns = namespace(has_unevaluated=false) %}
+  {% for q in session_obj.questions %}
+    {% for a in q.answers %}
+      {% if not a.evaluation %}{% set ns.has_unevaluated = true %}{% endif %}
+    {% endfor %}
+  {% endfor %}
+  {% if ns.has_unevaluated %}
+    <div class="card" style="margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; border-color:var(--border-glow);">
+      <div>
+        <div style="font-weight:600;">Pending AI Answer Evaluation</div>
+        <div class="text-secondary" style="font-size:0.86rem;">Run Gemini evaluation to score saved answers and generate feedback.</div>
+      </div>
+      <form method="POST" action="{{ url_for('interviews.evaluate_session', session_id=session_obj.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary btn-sm">Evaluate Answers with AI</button>
+      </form>
+    </div>
+  {% endif %}
+{% endif %}
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+    <h2 style="font-size:1.15rem;">Questions, Answers &amp; AI Evaluations</h2>
+    {% if eval_summary %}
+      <span class="text-secondary" style="font-size:0.82rem;">{{ audio_status.note }}</span>
+    {% endif %}
+  </div>
+  {% if session_obj.questions %}
+    <div style="display:flex; flex-direction:column; gap:18px;">
+      {% for question in session_obj.questions %}
+        <div class="card" style="background:var(--bg-secondary);">
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <span class="badge badge-olive">Question {{ question.question_order }} ({{ question.question_type }})</span>
+            {% if question.answers and question.answers[0].evaluation %}
+              <span class="badge badge-green mono">Score: {{ question.answers[0].evaluation.overall_score }}%</span>
+            {% endif %}
+          </div>
+          <p style="font-weight:600; margin-bottom:10px;">{{ question.question_text }}</p>
+          {% if question.answers %}
+            {% for answer in question.answers %}
+              <p class="text-secondary" style="font-size:0.9rem; margin-bottom:12px;">
+                <strong>Candidate Transcript:</strong> {{ answer.answer_text }}
+              </p>
+              {% if answer.audio_metrics and answer.audio_metrics.available %}
+                <div class="notice-banner" style="margin-bottom:12px; flex-wrap:wrap; gap:12px;">
+                  <span><strong>Measured Audio Metrics:</strong></span>
+                  <span class="mono">Duration: {{ answer.audio_metrics.audio_duration_seconds }}s</span>
+                  <span class="mono">Speech: {{ answer.audio_metrics.speech_duration_seconds }}s</span>
+                  <span class="mono">Pauses: {{ answer.audio_metrics.pause_count }}</span>
+                  {% if answer.audio_metrics.speaking_rate_wpm %}
+                    <span class="mono">Rate: {{ answer.audio_metrics.speaking_rate_wpm }} WPM</span>
+                  {% endif %}
+                  <span class="mono">Filler Words: {{ answer.audio_metrics.filler_word_count }}</span>
+                </div>
+              {% endif %}
+              {% if answer.evaluation %}
+                {% set ev = answer.evaluation %}
+                <div class="grid-4" style="margin-bottom:12px;">
+                  <div class="toggle-row"><span class="text-secondary">Relevance</span><strong class="mono">{{ ev.relevance_score|round(0)|int }}%</strong></div>
+                  <div class="toggle-row"><span class="text-secondary">Technical</span><strong class="mono text-accent">{{ ev.technical_score|round(0)|int }}%</strong></div>
+                  <div class="toggle-row"><span class="text-secondary">Completeness</span><strong class="mono">{{ ev.completeness_score|round(0)|int }}%</strong></div>
+                  <div class="toggle-row"><span class="text-secondary">Communication</span><strong class="mono">{{ ev.communication_score|round(0)|int }}%</strong></div>
+                </div>
+                {% if ev.strengths %}
+                  <p style="font-size:0.88rem; margin-bottom:6px;"><strong class="text-accent">Strengths:</strong> {{ ev.strengths|join('; ') }}</p>
+                {% endif %}
+                {% if ev.weaknesses %}
+                  <p style="font-size:0.88rem; margin-bottom:6px;"><strong style="color:#FFD666;">Areas to Improve:</strong> {{ ev.weaknesses|join('; ') }}</p>
+                {% endif %}
+                {% if ev.missing_concepts %}
+                  <p style="font-size:0.88rem; margin-bottom:6px;"><strong>Missing Concepts:</strong> {{ ev.missing_concepts|join(', ') }}</p>
+                {% endif %}
+                {% if ev.improvement_suggestion %}
+                  <p class="text-secondary" style="font-size:0.88rem; margin-bottom:6px;"><strong>Feedback:</strong> {{ ev.improvement_suggestion }}</p>
+                {% endif %}
+                {% if ev.improved_answer %}
+                  <p style="font-size:0.88rem; color:var(--accent-highlight);"><strong>Suggested Improved Answer:</strong> {{ ev.improved_answer }}</p>
+                {% endif %}
+              {% endif %}
+            {% endfor %}
+          {% else %}
+            <span class="text-secondary" style="font-size:0.85rem;">No candidate answer recorded for this question.</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="notice-banner">
+      <span><strong>Session configured.</strong> Generate questions on the Preparation page to begin.</span>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

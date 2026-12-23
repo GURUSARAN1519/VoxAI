@@ -1,0 +1,108 @@
+{% extends "layouts/app_shell.html" %}
+{% from "components/mascot.html" import render_mascot %}
+{% from "components/waveform.html" import render_waveform %}
+
+{% set active_page = 'history' %}
+{% block title %}Interview Completed — {{ session_obj.job_role }} — VoxAI{% endblock %}
+{% block topbar_title %}Interview Completed{% endblock %}
+
+{% block main_content %}
+<div class="welcome-banner">
+  <div class="welcome-left">
+    {{ render_mascot(id='complete-mascot', size='md', state='idle') }}
+    <div>
+      <span class="badge badge-green" style="margin-bottom:8px;">
+        <span class="badge-dot"></span>
+        {{ session_obj.status|capitalize }}
+      </span>
+      <h1 class="page-title" style="margin-bottom:4px;">Interview Session Completed</h1>
+      <p class="page-subtitle">
+        Your spoken responses have been saved to SQLite for <strong>{{ session_obj.job_role }}</strong>.
+      </p>
+    </div>
+  </div>
+  <div style="display:flex; gap:12px; flex-wrap:wrap;">
+    <a href="{{ url_for('interviews.interview_detail', session_id=session_obj.id) }}" class="btn btn-secondary">View Detailed Report</a>
+    <a href="{{ url_for('interviews.list_interviews') }}" class="btn btn-outline-green">Interview History</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  {{ render_waveform(id='complete-wave', state='completed', bars=30) }}
+</div>
+
+<div class="grid-3" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Job Role &amp; Interview Type</div>
+    <div class="stat-card-value" style="font-size:1.25rem;">{{ session_obj.job_role }}</div>
+    <span class="badge badge-olive">{{ session_obj.interview_type }} • {{ session_obj.difficulty }}</span>
+  </div>
+
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Questions Answered</div>
+    <div class="stat-card-value text-accent mono">{{ answered_count }} / {{ total_questions }}</div>
+    <div class="progress-track" style="margin-top:8px;">
+      {% set pct = ((answered_count / total_questions) * 100)|round(0)|int if total_questions else 0 %}
+      <div class="progress-fill" style="width:{{ pct }}%;"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="text-secondary" style="font-size:0.84rem;">Interview Duration</div>
+    <div class="stat-card-value mono" style="font-size:1.35rem;">{{ elapsed_display }}</div>
+    <span class="text-secondary" style="font-size:0.82rem;">Configured limit: {{ session_obj.duration }} mins</span>
+  </div>
+</div>
+
+{% if eval_summary %}
+  <div class="card" style="margin-bottom:24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div>
+        <h2 style="font-size:1.2rem;">AI Evaluation Summary</h2>
+        <p class="text-secondary" style="font-size:0.85rem;">{{ audio_status.note }}</p>
+      </div>
+      <span class="badge badge-green mono">Overall: {{ eval_summary.overall_score }}%</span>
+    </div>
+    <div class="grid-4">
+      <div class="card" style="background:var(--bg-secondary);">
+        <div class="text-secondary" style="font-size:0.82rem;">Technical</div>
+        <div class="stat-card-value text-accent" style="font-size:1.4rem;">{{ eval_summary.technical_score }}%</div>
+      </div>
+      <div class="card" style="background:var(--bg-secondary);">
+        <div class="text-secondary" style="font-size:0.82rem;">Relevance</div>
+        <div class="stat-card-value" style="font-size:1.4rem;">{{ eval_summary.relevance_score }}%</div>
+      </div>
+      <div class="card" style="background:var(--bg-secondary);">
+        <div class="text-secondary" style="font-size:0.82rem;">Completeness</div>
+        <div class="stat-card-value" style="font-size:1.4rem;">{{ eval_summary.completeness_score }}%</div>
+      </div>
+      <div class="card" style="background:var(--bg-secondary);">
+        <div class="text-secondary" style="font-size:0.82rem;">Communication (Transcript)</div>
+        <div class="stat-card-value" style="font-size:1.4rem;">{{ eval_summary.communication_score }}%</div>
+      </div>
+    </div>
+  </div>
+{% elif answered_count > 0 %}
+  <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:24px; border-color:var(--border-glow);">
+    <div>
+      <h2 style="font-size:1.15rem; margin-bottom:4px;">Ready for Gemini AI Evaluation</h2>
+      <p class="text-secondary" style="font-size:0.88rem;">
+        Evaluate your {{ answered_count }} saved response(s) for relevance, technical accuracy, completeness, and transcript-based communication clarity.
+      </p>
+    </div>
+    <form method="POST" action="{{ url_for('interviews.evaluate_session', session_id=session_obj.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" id="btn-evaluate-answers" class="btn btn-primary">Evaluate Answers with AI</button>
+    </form>
+  </div>
+{% else %}
+  <div class="notice-banner" style="margin-bottom:24px;">
+    <span><strong>No answers were submitted.</strong> Answer at least one question in an interview session to run AI evaluation.</span>
+  </div>
+{% endif %}
+
+<div style="display:flex; gap:10px; flex-wrap:wrap;">
+  <a href="{{ url_for('workspace.dashboard') }}" class="btn btn-secondary btn-sm">Back to Dashboard</a>
+  <a href="{{ url_for('workspace.reports', session_id=session_obj.id) }}" class="btn btn-outline-green btn-sm">Open PDF Report</a>
+</div>
+{% endblock %}

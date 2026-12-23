@@ -1,0 +1,95 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'history' %}
+{% block title %}Interview History — VoxAI{% endblock %}
+{% block topbar_title %}Interview History{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Interview History</h1>
+    <p class="page-subtitle">Search, filter, review, edit, or delete your configured interview sessions.</p>
+  </div>
+  <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">New Interview</a>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <form method="GET" action="{{ url_for('interviews.list_interviews') }}" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+    <div style="display:flex; gap:10px; flex:1; min-width:260px; max-width:440px;">
+      <input id="history-search" name="q" class="form-input" type="search" value="{{ search_query or '' }}" placeholder="Search by job role...">
+      <input type="hidden" name="type" value="{{ type_filter or 'all' }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+    </div>
+    <div class="tab-bar" role="group" aria-label="Filter interviews by type">
+      <a href="{{ url_for('interviews.list_interviews', q=search_query or '', type='all') }}" class="tab-btn {% if (type_filter or 'all') == 'all' %}active{% endif %}" data-history-filter="all">All</a>
+      <a href="{{ url_for('interviews.list_interviews', q=search_query or '', type='Technical') }}" class="tab-btn {% if type_filter == 'Technical' %}active{% endif %}" data-history-filter="Technical">Technical</a>
+      <a href="{{ url_for('interviews.list_interviews', q=search_query or '', type='HR') }}" class="tab-btn {% if type_filter == 'HR' %}active{% endif %}" data-history-filter="HR">HR</a>
+      <a href="{{ url_for('interviews.list_interviews', q=search_query or '', type='Behavioral') }}" class="tab-btn {% if type_filter == 'Behavioral' %}active{% endif %}" data-history-filter="Behavioral">Behavioral</a>
+      <a href="{{ url_for('interviews.list_interviews', q=search_query or '', type='Mixed') }}" class="tab-btn {% if type_filter == 'Mixed' %}active{% endif %}" data-history-filter="Mixed">Mixed</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  {% if sessions %}
+    <div class="data-table-wrap">
+      <table class="data-table" id="history-table">
+        <thead>
+          <tr>
+            <th>Job Role</th>
+            <th>Type</th>
+            <th>Difficulty</th>
+            <th>Duration</th>
+            <th>Questions</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session_item in sessions %}
+            <tr data-type="{{ session_item.interview_type }}" data-role="{{ session_item.job_role|lower }}">
+              <td style="font-weight:600;">{{ session_item.job_role }}</td>
+              <td><span class="badge badge-olive">{{ session_item.interview_type }}</span></td>
+              <td class="text-secondary">{{ session_item.difficulty }}</td>
+              <td class="mono">{{ session_item.duration }}m</td>
+              <td class="mono">{{ session_item.total_questions }} Qs</td>
+              <td>
+                <span class="badge {% if session_item.status == 'completed' %}badge-green{% else %}badge-olive{% endif %}">
+                  {{ session_item.status|capitalize }}
+                </span>
+              </td>
+              <td class="text-secondary">{{ session_item.created_at.strftime('%b %d, %Y') }}</td>
+              <td>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <a href="{{ url_for('interviews.interview_detail', session_id=session_item.id) }}" class="btn btn-secondary btn-sm">Details</a>
+                  {% if session_item.status != 'completed' %}
+                    <a href="{{ url_for('interviews.prepare_interview', session_id=session_item.id) }}" class="btn btn-outline-green btn-sm">Prepare</a>
+                    <a href="{{ url_for('interviews.edit_interview', session_id=session_item.id) }}" class="btn btn-secondary btn-sm">Edit</a>
+                  {% endif %}
+                  <form method="POST" action="{{ url_for('interviews.delete_interview', session_id=session_item.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p id="history-empty" class="text-secondary" style="display:none; text-align:center; padding:24px;">No matching interview sessions found.</p>
+  {% else %}
+    <div class="notice-banner" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+      <span>
+        {% if search_query or (type_filter and type_filter != 'all') %}
+          <strong>No matching interview sessions found.</strong> Try clearing your search or filter.
+        {% else %}
+          <strong>No interview sessions saved yet.</strong> Configure your first interview session to see it listed here.
+        {% endif %}
+      </span>
+      <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">New Interview</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

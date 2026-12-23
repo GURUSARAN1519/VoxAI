@@ -1,0 +1,165 @@
+{% extends "layouts/app_shell.html" %}
+{% from "components/mascot.html" import render_mascot %}
+
+{% set active_page = 'configure' %}
+{% block title %}{{ 'Edit Configuration' if edit_mode else 'Configure Interview' }} — VoxAI{% endblock %}
+{% block topbar_title %}{{ 'Edit Interview Configuration' if edit_mode else 'Interview Configuration' }}{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ 'Edit Interview Configuration' if edit_mode else 'Configure Your Mock Interview' }}</h1>
+    <p class="page-subtitle">
+      {% if edit_mode %}
+        Update your saved interview parameters before entering the preparation screen.
+      {% else %}
+        Customize your role, experience, difficulty, and optional resume to create a saved interview session.
+      {% endif %}
+    </p>
+  </div>
+  {% if edit_mode and session_obj %}
+    <a href="{{ url_for('interviews.prepare_interview', session_id=session_obj.id) }}" class="btn btn-secondary btn-sm">Back to Preparation</a>
+  {% endif %}
+</div>
+
+<div class="interview-studio">
+  <form id="configure-form" method="POST" action="{{ url_for('interviews.edit_interview', session_id=session_obj.id) if edit_mode and session_obj else url_for('interviews.create_interview') }}" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" id="cfg-experience-input" name="experience_level" value="{{ form_values.experience_level }}">
+    <input type="hidden" id="cfg-type-input" name="interview_type" value="{{ form_values.interview_type }}">
+    <input type="hidden" id="cfg-difficulty-input" name="difficulty" value="{{ form_values.difficulty }}">
+
+    <div class="form-group">
+      <label class="form-label" for="cfg-role">Target Job Role</label>
+      <input class="form-input" id="cfg-role" name="job_role" type="text" value="{{ form_values.job_role }}" placeholder="Enter or pick a target job role" required>
+      <div class="skill-chip-list" style="margin-top:8px;">
+        {% for preset in role_presets %}
+          <button type="button" class="stage-pill {% if form_values.job_role == preset %}active{% endif %}" data-role-preset="{{ preset }}">{{ preset }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <span class="form-label">Experience Level</span>
+      <div class="option-grid" data-option-group="experience">
+        {% for level in experience_options %}
+          <button type="button" class="option-tile {% if form_values.experience_level == level %}selected{% endif %}" data-value="{{ level }}">{{ level }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <span class="form-label">Interview Type</span>
+      <div class="option-grid" data-option-group="type">
+        {% for itype in interview_types %}
+          <button type="button" class="option-tile {% if form_values.interview_type == itype %}selected{% endif %}" data-value="{{ itype }}">{{ itype }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <span class="form-label">Difficulty</span>
+      <div class="option-grid" data-option-group="difficulty">
+        {% for diff in difficulties %}
+          <button type="button" class="option-tile {% if form_values.difficulty == diff %}selected{% endif %}" data-value="{{ diff }}">{{ diff }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="cfg-duration">Interview Duration</label>
+        <select class="form-select" id="cfg-duration" name="duration">
+          {% for mins in durations %}
+            <option value="{{ mins }}" {% if form_values.duration|string == mins|string %}selected{% endif %}>{{ mins }} Minutes</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="cfg-questions">Number of Questions</label>
+        <select class="form-select" id="cfg-questions" name="total_questions">
+          {% for qcount in question_counts %}
+            <option value="{{ qcount }}" {% if form_values.total_questions|string == qcount|string %}selected{% endif %}>{{ qcount }} Questions</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="cfg-resume-select">Select Resume (Optional)</label>
+      {% if resumes %}
+        <select class="form-select" id="cfg-resume-select" name="resume_id">
+          <option value="">No resume attached</option>
+          {% for resume in resumes %}
+            <option value="{{ resume.id }}" {% if form_values.resume_id|string == resume.id|string %}selected{% endif %}>
+              {{ resume.original_filename }} ({{ resume.uploaded_at.strftime('%b %d, %Y') }})
+            </option>
+          {% endfor %}
+        </select>
+      {% else %}
+        <input type="hidden" name="resume_id" value="">
+        <div class="notice-banner" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+          <span><strong>No resumes uploaded yet.</strong> You can still configure an interview or upload a PDF resume first.</span>
+          <a href="{{ url_for('resumes.list_resumes') }}" class="btn btn-outline-green btn-sm">Upload Resume</a>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="cfg-jd">Optional Job Description</label>
+      <textarea class="form-textarea" id="cfg-jd" name="job_description" placeholder="Paste key responsibilities, tech stack, or requirements from a job posting...">{{ form_values.job_description }}</textarea>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-lg btn-block">
+      {{ 'Save Updated Configuration' if edit_mode else 'Save & Continue to Preparation' }}
+    </button>
+  </form>
+
+  <div class="card">
+    <div style="display:flex; align-items:center; gap:14px; margin-bottom:20px;">
+      {{ render_mascot(id='cfg-mascot', size='sm', state='idle') }}
+      <div>
+        <span class="badge badge-green">{{ 'Editing Session' if edit_mode else 'Session Blueprint' }}</span>
+        <h2 style="font-size:1.15rem; margin-top:6px;">Configuration Summary</h2>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:12px; font-size:0.9rem; margin-bottom:20px;">
+      <div class="toggle-row">
+        <span class="text-secondary">Target Role</span>
+        <strong id="summary-role">{{ form_values.job_role }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Experience</span>
+        <strong id="summary-experience">{{ form_values.experience_level }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Interview Type</span>
+        <strong id="summary-type">{{ form_values.interview_type }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Difficulty</span>
+        <strong id="summary-difficulty" class="text-accent">{{ form_values.difficulty }}</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Duration / Count</span>
+        <strong id="summary-timing" class="mono">{{ form_values.duration }}m • {{ form_values.total_questions }} Qs</strong>
+      </div>
+      <div class="toggle-row">
+        <span class="text-secondary">Attached Resume</span>
+        <strong id="summary-resume">
+          {% if resumes and form_values.resume_id %}
+            Selected
+          {% else %}
+            None
+          {% endif %}
+        </strong>
+      </div>
+    </div>
+
+    <div class="notice-banner">
+      <span><strong>Next Step:</strong> Saving creates a configured session in SQLite and opens your Interview Preparation page.</span>
+    </div>
+  </div>
+</div>
+{% endblock %}

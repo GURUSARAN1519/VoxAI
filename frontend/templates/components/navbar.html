@@ -1,0 +1,67 @@
+<header class="site-navbar">
+  <div class="container navbar-inner">
+    <a href="{{ url_for('main.landing') }}" class="brand-logo">
+      <span class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </span>
+      <span>
+        VoxAI
+        <span class="brand-sub">Voice Interview Agent</span>
+      </span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary navigation">
+      <a href="{{ url_for('main.landing') }}#features" class="nav-link">Features</a>
+      <a href="{{ url_for('main.landing') }}#how-it-works" class="nav-link">How It Works</a>
+      <a href="{{ url_for('main.landing') }}#benefits" class="nav-link">Benefits</a>
+      <a href="{{ url_for('workspace.dashboard') }}" class="nav-link">Workspace</a>
+    </nav>
+
+    <div class="nav-actions">
+      {% if current_user %}
+        <a href="{{ url_for('workspace.dashboard') }}" class="btn btn-secondary btn-sm">Dashboard</a>
+        <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm">Log Out</button>
+        </form>
+        <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">Start Interview</a>
+      {% else %}
+        <a href="{{ url_for('auth.login') }}" class="btn btn-ghost btn-sm">Log In</a>
+        <a href="{{ url_for('auth.signup') }}" class="btn btn-secondary btn-sm">Sign Up</a>
+        <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">Start Interview</a>
+      {% endif %}
+    </div>
+
+    <button id="mobile-nav-toggle" class="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="mobile-drawer" class="mobile-drawer">
+    <a href="{{ url_for('main.landing') }}#features" class="nav-link">Features</a>
+    <a href="{{ url_for('main.landing') }}#how-it-works" class="nav-link">How It Works</a>
+    <a href="{{ url_for('main.landing') }}#benefits" class="nav-link">Benefits</a>
+    <a href="{{ url_for('workspace.dashboard') }}" class="nav-link">Workspace</a>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; padding-top:6px;">
+      {% if current_user %}
+        <a href="{{ url_for('workspace.dashboard') }}" class="btn btn-secondary btn-sm">Dashboard</a>
+        <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-outline-green btn-sm">Log Out</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-sm">Log In</a>
+        <a href="{{ url_for('auth.signup') }}" class="btn btn-outline-green btn-sm">Sign Up</a>
+      {% endif %}
+      <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">Start Interview</a>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,116 @@
+{% extends "layouts/app_shell.html" %}
+{% from "components/mascot.html" import render_mascot %}
+
+{% set active_page = 'mentor' %}
+{% block title %}AI Career Mentor — VoxAI{% endblock %}
+{% block topbar_title %}AI Career Mentor{% endblock %}
+
+{% block main_content %}
+<div class="welcome-banner">
+  <div class="welcome-left">
+    {{ render_mascot(id='mentor-mascot', size='md', state='speaking' if guidance else 'idle') }}
+    <div>
+      <span class="badge badge-green" style="margin-bottom:8px;">Gemini Career Guidance</span>
+      <h1 class="page-title" style="margin-bottom:4px;">AI Career Mentor</h1>
+      <p class="page-subtitle">
+        Ask career, skill-gap, or interview prep questions personalized with your saved resume analysis
+        ({{ 'Available' if latest_analysis else 'None yet' }}) and {{ eval_count }} evaluated answer(s).
+      </p>
+    </div>
+  </div>
+</div>
+
+<form id="mentor-form" method="POST" action="{{ url_for('workspace.mentor') }}" class="card" style="margin-bottom:24px;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="grid-2">
+    <div class="form-group">
+      <label class="form-label" for="mentor-target-role">Target Career Role</label>
+      <input class="form-input" id="mentor-target-role" name="target_role" type="text" value="{{ default_goal }}" placeholder="e.g., Python Backend Developer">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="mentor-question">Ask Your Career Question</label>
+      <input class="form-input" id="mentor-question" name="question" type="text" value="{{ mentor_question or '' }}" placeholder="e.g., What skills should I focus on over the next 4 weeks?" required>
+    </div>
+  </div>
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+    <span class="text-secondary" style="font-size:0.84rem;">Powered by Google Gemini using your real database context.</span>
+    <button type="submit" id="btn-ask-mentor" class="btn btn-primary">Ask AI Career Mentor</button>
+  </div>
+</form>
+
+{% if guidance %}
+  <div class="card" style="margin-bottom:24px; border-color:var(--border-glow);">
+    <span class="badge badge-green" style="margin-bottom:10px;">Mentor Response</span>
+    <p style="font-size:0.98rem; line-height:1.7;">{{ guidance.mentor_reply }}</p>
+  </div>
+
+  {% if guidance.recommended_roles %}
+    <div class="grid-3" style="margin-bottom:24px;">
+      {% for role in guidance.recommended_roles %}
+        <div class="card card-interactive">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span class="badge badge-green mono">{{ role.fit_score|round(0)|int }}% Fit</span>
+          </div>
+          <h2 style="font-size:1.12rem; margin-bottom:8px;">{{ role.role }}</h2>
+          <p class="text-secondary" style="font-size:0.88rem;">{{ role.reason }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="grid-2">
+    <div class="card">
+      <h2 style="font-size:1.15rem; margin-bottom:14px;">Personalized Learning Roadmap</h2>
+      {% if guidance.learning_roadmap %}
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          {% for step in guidance.learning_roadmap %}
+            <div class="roadmap-item">
+              <span class="badge badge-green mono">{{ step.week }}</span>
+              <div>
+                <div style="font-weight:600;">{{ step.title }}</div>
+                <div class="text-secondary" style="font-size:0.86rem;">{{ step.focus }}</div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.9rem;">No roadmap steps returned.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:1.15rem; margin-bottom:14px;">Skill Gaps &amp; Interview Prep Topics</h2>
+      {% if guidance.skill_gaps %}
+        <div style="margin-bottom:16px;">
+          <div class="text-secondary" style="font-size:0.82rem; margin-bottom:8px;">Priority Skill Gaps</div>
+          <div class="skill-chip-list">
+            {% for gap in guidance.skill_gaps %}
+              <span class="skill-chip missing">{{ gap }}</span>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      {% if guidance.interview_prep_topics %}
+        <div>
+          <div class="text-secondary" style="font-size:0.82rem; margin-bottom:8px;">Recommended Interview Topics</div>
+          <div class="skill-chip-list">
+            {% for topic in guidance.interview_prep_topics %}
+              <span class="badge badge-green">{{ topic }}</span>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      <div style="margin-top:18px;">
+        <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-outline-green btn-sm">Practice These Topics</a>
+      </div>
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <h2 style="font-size:1.12rem; margin-bottom:8px;">Ask Anything About Your Career Path</h2>
+    <p class="text-secondary" style="font-size:0.9rem;">
+      Try asking: <em>"Which backend roles fit my resume best?"</em> or <em>"Build me a 4-week study plan based on my weak interview areas."</em>
+    </p>
+  </div>
+{% endif %}
+{% endblock %}

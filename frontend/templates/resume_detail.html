@@ -1,0 +1,235 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'resume' %}
+{% block title %}{{ resume.original_filename }} — VoxAI{% endblock %}
+{% block topbar_title %}Resume Analysis Details{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ resume.original_filename }}</h1>
+    <p class="page-subtitle">
+      {{ resume.file_type }} • {{ resume.file_size_kb }} KB • Uploaded {{ resume.uploaded_at.strftime('%b %d, %Y at %H:%M UTC') }}
+    </p>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a href="{{ url_for('resumes.list_resumes') }}" class="btn btn-secondary btn-sm">Back to Resumes</a>
+    <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">Configure Interview</a>
+    <form method="POST" action="{{ url_for('resumes.delete_resume', resume_id=resume.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  <form method="POST" action="{{ url_for('resumes.analyze_resume', resume_id=resume.id) }}" style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group" style="flex:1; min-width:240px; margin-bottom:0;">
+      <label class="form-label" for="reanalyze-role">Analyze / Re-Analyze for Target Job Role</label>
+      <input class="form-input" id="reanalyze-role" name="target_role" type="text" value="{{ default_role or '' }}" placeholder="e.g., Python Backend Developer">
+    </div>
+    <button type="submit" class="btn btn-outline-green">Run Gemini Analysis</button>
+  </form>
+</div>
+
+{% if latest_analysis and latest_analysis.analysis_status == 'failed' %}
+  <div class="alert alert-error" style="margin-bottom:24px;">
+    <strong>Analysis Failed:</strong>
+    {{ latest_analysis.improvement_suggestions[0] if latest_analysis.improvement_suggestions else 'Could not complete Gemini analysis.' }}
+  </div>
+{% endif %}
+
+{% if latest_analysis and latest_analysis.analysis_status == 'completed' %}
+  {% set info = latest_analysis.candidate_info_dict %}
+  <div class="grid-4" style="margin-bottom:24px;">
+    <div class="card" style="text-align:center;">
+      <div class="score-ring" style="--score:{{ (latest_analysis.overall_score or 0)|round(0)|int }};">
+        <div class="score-ring-inner">
+          <span style="font-family:var(--font-display); font-size:1.55rem; font-weight:700; color:var(--accent-primary);">
+            {{ latest_analysis.overall_score|round(1) if latest_analysis.overall_score is not none else '—' }}%
+          </span>
+          <span style="font-size:0.72rem; color:var(--text-secondary);">Resume Score</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="text-secondary" style="font-size:0.84rem; margin-bottom:8px;">Candidate Info (From Resume)</div>
+      <div style="font-weight:700; font-size:1.05rem;">{{ info.get('full_name') or 'Not stated' }}</div>
+      <div class="text-secondary" style="font-size:0.84rem;">{{ info.get('email') or 'Email not listed' }}</div>
+      <div class="text-secondary" style="font-size:0.84rem;">{{ info.get('phone') or '' }} {{ info.get('location') or '' }}</div>
+    </div>
+
+    <div class="card">
+      <div class="text-secondary" style="font-size:0.84rem;">Technical Skills Detected</div>
+      <div class="stat-card-value text-accent">{{ latest_analysis.technical_skills_list|length }}</div>
+      <span class="badge badge-olive">{{ latest_analysis.soft_skills_list|length }} Soft Skills</span>
+    </div>
+
+    <div class="card">
+      <div class="text-secondary" style="font-size:0.84rem;">Skill Gaps Flagged</div>
+      <div class="stat-card-value">{{ latest_analysis.missing_skills_list|length }}</div>
+      <span class="badge badge-warn">{{ latest_analysis.recommended_topics_list|length }} Prep Topics</span>
+    </div>
+  </div>
+
+  <div class="grid-3" style="margin-bottom:24px;">
+    <div class="card">
+      <h2 style="font-size:1.08rem; margin-bottom:12px;">Technical Skills</h2>
+      {% if latest_analysis.technical_skills_list %}
+        <div class="skill-chip-list">
+          {% for skill in latest_analysis.technical_skills_list %}
+            <span class="skill-chip">{{ skill }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.88rem;">None listed in resume.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:1.08rem; margin-bottom:12px;">Soft Skills &amp; Certifications</h2>
+      {% if latest_analysis.soft_skills_list %}
+        <div class="skill-chip-list" style="margin-bottom:12px;">
+          {% for skill in latest_analysis.soft_skills_list %}
+            <span class="skill-chip">{{ skill }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% if latest_analysis.certifications_list %}
+        <ul class="text-secondary" style="font-size:0.88rem; display:flex; flex-direction:column; gap:6px;">
+          {% for cert in latest_analysis.certifications_list %}
+            <li>• {{ cert }}</li>
+          {% endfor %}
+        </ul>
+      {% elif not latest_analysis.soft_skills_list %}
+        <p class="text-secondary" style="font-size:0.88rem;">No soft skills or certifications explicitly listed.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:1.08rem; margin-bottom:12px;">Missing / Underrepresented Skills</h2>
+      {% if latest_analysis.missing_skills_list %}
+        <div class="skill-chip-list">
+          {% for gap in latest_analysis.missing_skills_list %}
+            <span class="skill-chip missing">{{ gap }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.88rem;">No major gaps highlighted.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:24px;">
+    <div class="card">
+      <h2 style="font-size:1.1rem; margin-bottom:14px;">Education</h2>
+      {% if latest_analysis.education_list %}
+        <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:8px;">
+          {% for edu in latest_analysis.education_list %}
+            <li>• {{ edu }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.88rem;">No education details found in resume.</p>
+      {% endif %}
+
+      <h2 style="font-size:1.1rem; margin:20px 0 12px;">Experience &amp; Internships</h2>
+      {% if latest_analysis.experience_summary %}
+        <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:8px;">
+          {% for exp in latest_analysis.experience_summary %}
+            <li>• {{ exp }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.88rem;">No work experience or internships listed.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:1.1rem; margin-bottom:14px;">Projects</h2>
+      {% if latest_analysis.project_summary %}
+        <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:8px;">
+          {% for proj in latest_analysis.project_summary %}
+            <li>• {{ proj }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.88rem;">No projects listed in resume.</p>
+      {% endif %}
+
+      <h2 style="font-size:1.1rem; margin:20px 0 12px;">Recommended Interview Topics</h2>
+      {% if latest_analysis.recommended_topics_list %}
+        <div class="skill-chip-list">
+          {% for topic in latest_analysis.recommended_topics_list %}
+            <span class="badge badge-green">{{ topic }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-secondary" style="font-size:0.88rem;">No interview topics generated.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:24px;">
+    <div class="card">
+      <h2 style="font-size:1.1rem; margin-bottom:14px;">Strengths &amp; Weaknesses</h2>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <span class="badge badge-green" style="margin-bottom:8px;">Strengths</span>
+          <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:6px;">
+            {% for s in (latest_analysis.strengths or []) %}
+              <li>• {{ s }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div>
+          <span class="badge badge-warn" style="margin-bottom:8px;">Weaknesses</span>
+          <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:6px;">
+            {% for w in (latest_analysis.weaknesses or []) %}
+              <li>• {{ w }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:1.1rem; margin-bottom:14px;">Job-Role Compatibility</h2>
+      {% if latest_analysis.role_compatibility_list %}
+        <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
+          {% for fit in latest_analysis.role_compatibility_list %}
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:5px;">
+                <strong>{{ fit.role }}</strong>
+                <span class="mono text-accent">{{ fit.fit_score|round(0)|int }}%</span>
+              </div>
+              <div class="progress-track" style="margin-bottom:5px;"><div class="progress-fill" style="width:{{ fit.fit_score|round(0)|int }}%;"></div></div>
+              <div class="text-secondary" style="font-size:0.82rem;">{{ fit.reason }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <h3 style="font-size:1rem; margin-bottom:8px;">Improvement Suggestions</h3>
+      <ul class="text-secondary" style="font-size:0.88rem; display:flex; flex-direction:column; gap:6px;">
+        {% for tip in (latest_analysis.improvement_suggestions or []) %}
+          <li>• {{ tip }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <h2 style="font-size:1.1rem; margin-bottom:14px;">Extracted PDF Text (PyMuPDF)</h2>
+  {% if resume.extracted_text %}
+    <pre style="white-space:pre-wrap; font-family:var(--font-body); font-size:0.88rem; color:var(--text-secondary); background:var(--bg-secondary); padding:16px; border-radius:var(--radius-md); border:1px solid var(--border-color); max-height:360px; overflow-y:auto;">{{ resume.extracted_text }}</pre>
+  {% else %}
+    <div class="notice-banner">
+      <span>No extracted text stored on this record yet.</span>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,163 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'settings' %}
+{% block title %}User Settings — VoxAI{% endblock %}
+{% block topbar_title %}User Settings{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Account &amp; Preferences</h1>
+    <p class="page-subtitle">Manage your saved profile details, stored resumes, and studio settings.</p>
+  </div>
+</div>
+
+<div style="margin-bottom:22px;">
+  <div class="tab-bar" data-tab-group="settings-tabs">
+    <button type="button" class="tab-btn active" data-tab-target="settings-profile">Profile</button>
+    <button type="button" class="tab-btn" data-tab-target="settings-resumes">Resumes ({{ resumes|length }})</button>
+    <button type="button" class="tab-btn" data-tab-target="settings-security">Password &amp; Security</button>
+    <button type="button" class="tab-btn" data-tab-target="settings-prefs">Voice Preferences</button>
+  </div>
+</div>
+
+<div id="settings-profile" class="preview-panel active" style="display:block;">
+  <form method="POST" action="{{ url_for('profile.view_profile') }}" class="card" style="max-width:720px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="source" value="settings">
+    <input type="hidden" name="phone" value="{{ profile.phone or '' }}">
+    <input type="hidden" name="education" value="{{ profile.education or '' }}">
+    <input type="hidden" name="college" value="{{ profile.college or '' }}">
+    <input type="hidden" name="degree" value="{{ profile.degree or '' }}">
+    <input type="hidden" name="graduation_year" value="{{ profile.graduation_year or '' }}">
+    <input type="hidden" name="bio" value="{{ profile.bio or '' }}">
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+      <h2 style="font-size:1.15rem;">Profile Information</h2>
+      <a href="{{ url_for('profile.view_profile') }}" style="font-size:0.85rem; color:var(--accent-primary);">Open Full Profile Form &rarr;</a>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="set-name">Full Name</label>
+        <input class="form-input" id="set-name" name="full_name" type="text" value="{{ current_user.full_name }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="set-email">Email Address</label>
+        <input class="form-input" id="set-email" type="email" value="{{ current_user.email }}" disabled>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label" for="set-goal">Default Target Role</label>
+        <input class="form-input" id="set-goal" name="target_role" type="text" value="{{ profile.target_role or '' }}" placeholder="Python Backend Developer">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="set-exp">Experience Level</label>
+        <select class="form-select" id="set-exp" name="experience_level">
+          {% for level in experience_levels %}
+            <option value="{{ level }}" {% if (profile.experience_level or '') == level %}selected{% endif %}>
+              {{ level if level else 'Select experience level' }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
+  </form>
+</div>
+
+<div id="settings-resumes" class="preview-panel" style="display:none;">
+  <div class="card" style="max-width:720px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="font-size:1.15rem;">Saved Resumes</h2>
+      <a href="{{ url_for('resumes.list_resumes') }}" class="btn btn-outline-green btn-sm">Open Resume Manager</a>
+    </div>
+    {% if resumes %}
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        {% for resume in resumes %}
+          <div class="toggle-row">
+            <div>
+              <div style="font-weight:600;">{{ resume.original_filename }}</div>
+              <div class="text-secondary" style="font-size:0.82rem;">{{ resume.file_size_kb }} KB • Uploaded {{ resume.uploaded_at.strftime('%b %d, %Y') }}</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <a href="{{ url_for('resumes.resume_detail', resume_id=resume.id) }}" class="btn btn-secondary btn-sm">Details</a>
+              <form method="POST" action="{{ url_for('resumes.delete_resume', resume_id=resume.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="notice-banner">
+        <span><strong>No resumes stored yet.</strong> Real PDF uploads will be enabled in Phase 5.</span>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div id="settings-security" class="preview-panel" style="display:none;">
+  <form method="POST" action="{{ url_for('profile.change_password') }}" class="card" style="max-width:720px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2 style="font-size:1.15rem; margin-bottom:18px;">Change Password</h2>
+    <div class="form-group">
+      <label class="form-label" for="set-cur-pw">Current Password</label>
+      <div class="input-with-action">
+        <input class="form-input" id="set-cur-pw" name="current_password" type="password" placeholder="Enter current password" autocomplete="current-password" required>
+        <button type="button" class="input-action-btn" data-toggle-password="set-cur-pw" aria-label="Show or hide current password">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="set-new-pw">New Password</label>
+      <div class="input-with-action">
+        <input class="form-input" id="set-new-pw" name="new_password" type="password" placeholder="Minimum 8 characters" autocomplete="new-password" required>
+        <button type="button" class="input-action-btn" data-toggle-password="set-new-pw" aria-label="Show or hide new password">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="set-confirm-pw">Confirm New Password</label>
+      <input class="form-input" id="set-confirm-pw" name="confirm_password" type="password" placeholder="Re-enter new password" autocomplete="new-password" required>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+  </form>
+</div>
+
+<div id="settings-prefs" class="preview-panel" style="display:none;">
+  <form class="card settings-demo-form" style="max-width:720px;">
+    <h2 style="font-size:1.15rem; margin-bottom:18px;">Voice &amp; Studio Preferences (UI Preview)</h2>
+    <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:20px;">
+      <div class="toggle-row">
+        <div>
+          <div style="font-weight:600;">Auto-read Interview Questions</div>
+          <div class="text-secondary" style="font-size:0.82rem;">Uses Web Speech Synthesis once connected in Phase 8</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <div style="font-weight:600;">Allow Transcript Editing Before Submit</div>
+          <div class="text-secondary" style="font-size:0.82rem;">Lets candidates fix speech-to-text typos before evaluation</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save Preferences Preview</button>
+  </form>
+  <form method="POST" action="{{ url_for('auth.logout') }}" style="margin-top:14px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger btn-sm">Log Out</button>
+  </form>
+</div>
+{% endblock %}

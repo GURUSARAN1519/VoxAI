@@ -1,0 +1,151 @@
+{% extends "layouts/app_shell.html" %}
+
+{% set active_page = 'reports' %}
+{% block title %}Interview Report — VoxAI{% endblock %}
+{% block topbar_title %}Detailed Interview Report{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Interview Performance Report</h1>
+    <p class="page-subtitle">Download a structured PDF report of your saved interview session and AI evaluations.</p>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a href="{{ url_for('workspace.analytics') }}" class="btn btn-secondary btn-sm">Analytics</a>
+    {% if session_obj %}
+      <button type="button" id="btn-download-jspdf" class="btn btn-primary btn-sm">Download PDF Report</button>
+      <button type="button" id="btn-print-report" class="btn btn-outline-green btn-sm">Print View</button>
+    {% endif %}
+  </div>
+</div>
+
+{% if sessions %}
+  <form method="GET" action="{{ url_for('workspace.reports') }}" class="card" style="margin-bottom:20px; display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+    <div class="form-group" style="flex:1; min-width:260px; margin-bottom:0;">
+      <label class="form-label" for="report-session-select">Select Interview Session</label>
+      <select class="form-select" id="report-session-select" name="session_id">
+        {% for s in sessions %}
+          <option value="{{ s.id }}" {% if session_obj and s.id == session_obj.id %}selected{% endif %}>
+            {{ s.job_role }} — {{ s.interview_type }} ({{ s.created_at.strftime('%b %d, %Y') }} • {{ s.status }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-secondary">Load Report</button>
+  </form>
+{% endif %}
+
+{% if session_obj and report_payload %}
+  <div class="report-sheet">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:22px; border-bottom:1px solid var(--border-color); margin-bottom:24px; flex-wrap:wrap;">
+      <div>
+        <span class="badge badge-green" style="margin-bottom:10px;">{{ session_obj.status|capitalize }}</span>
+        <h2 style="font-size:1.5rem; margin-bottom:6px;">{{ session_obj.job_role }} — {{ session_obj.interview_type }} Interview</h2>
+        <div class="text-secondary" style="font-size:0.9rem;">
+          Candidate: {{ report_payload.candidate_name }} • Date: {{ report_payload.date }} • Duration: {{ session_obj.duration }} mins • Difficulty: {{ session_obj.difficulty }}
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div class="text-secondary" style="font-size:0.82rem;">Overall Score</div>
+        <div style="font-family:var(--font-display); font-size:2.3rem; font-weight:700; color:var(--accent-primary);">
+          {{ eval_summary.overall_score ~ '%' if eval_summary and eval_summary.overall_score is not none else 'Pending' }}
+        </div>
+      </div>
+    </div>
+
+    {% if eval_summary %}
+      <div class="grid-4" style="margin-bottom:26px;">
+        <div class="card" style="background:var(--bg-secondary);">
+          <div class="text-secondary" style="font-size:0.8rem;">Relevance</div>
+          <div class="stat-card-value" style="font-size:1.5rem;">{{ eval_summary.relevance_score }}%</div>
+        </div>
+        <div class="card" style="background:var(--bg-secondary);">
+          <div class="text-secondary" style="font-size:0.8rem;">Technical Accuracy</div>
+          <div class="stat-card-value text-accent" style="font-size:1.5rem;">{{ eval_summary.technical_score }}%</div>
+        </div>
+        <div class="card" style="background:var(--bg-secondary);">
+          <div class="text-secondary" style="font-size:0.8rem;">Completeness</div>
+          <div class="stat-card-value" style="font-size:1.5rem;">{{ eval_summary.completeness_score }}%</div>
+        </div>
+        <div class="card" style="background:var(--bg-secondary);">
+          <div class="text-secondary" style="font-size:0.8rem;">Communication (Transcript)</div>
+          <div class="stat-card-value" style="font-size:1.5rem;">{{ eval_summary.communication_score }}%</div>
+        </div>
+      </div>
+    {% else %}
+      <div class="notice-banner" style="margin-bottom:22px; justify-content:space-between; align-items:center; flex-wrap:wrap;">
+        <span><strong>AI Evaluation Pending:</strong> Run Gemini evaluation on this session to include detailed scores and feedback in the report.</span>
+        <a href="{{ url_for('interviews.interview_detail', session_id=session_obj.id) }}" class="btn btn-primary btn-sm">Open Session Details</a>
+      </div>
+    {% endif %}
+
+    <h3 style="font-size:1.15rem; margin-bottom:14px;">Question &amp; Answer Breakdown</h3>
+    <div style="display:flex; flex-direction:column; gap:16px; margin-bottom:26px;">
+      {% for item in report_payload.qa_items %}
+        <div class="card" style="background:var(--bg-secondary);">
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <span class="badge badge-olive">Question {{ item.order }} ({{ item.type }})</span>
+            {% if item.score is not none %}
+              <span class="badge badge-green mono">Score: {{ item.score }}%</span>
+            {% endif %}
+          </div>
+          <p style="font-weight:600; margin-bottom:8px;">{{ item.question }}</p>
+          <p class="text-secondary" style="font-size:0.9rem; margin-bottom:10px;">
+            <strong>Candidate Transcript:</strong> {{ item.answer }}
+          </p>
+          {% if item.feedback %}
+            <p style="font-size:0.88rem; color:var(--accent-highlight);">
+              <strong>Feedback:</strong> {{ item.feedback }}
+            </p>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="notice-banner">
+          <span>No questions generated for this session yet.</span>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if report_payload.strengths or report_payload.weaknesses %}
+      <div class="grid-2">
+        <div class="card" style="background:var(--bg-secondary);">
+          <h3 style="font-size:1.05rem; margin-bottom:10px;">Strengths</h3>
+          <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:6px;">
+            {% for s in report_payload.strengths %}
+              <li>• {{ s }}</li>
+            {% else %}
+              <li>No strengths recorded yet.</li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="card" style="background:var(--bg-secondary);">
+          <h3 style="font-size:1.05rem; margin-bottom:10px;">Areas to Improve</h3>
+          <ul class="text-secondary" style="font-size:0.9rem; display:flex; flex-direction:column; gap:6px;">
+            {% for w in report_payload.weaknesses %}
+              <li>• {{ w }}</li>
+            {% else %}
+              <li>No weaknesses recorded yet.</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <script id="report-payload-data" type="application/json">{{ report_payload|tojson }}</script>
+{% else %}
+  <div class="card">
+    <h2 style="font-size:1.2rem; margin-bottom:8px;">No Interview Sessions Available</h2>
+    <p class="text-secondary" style="margin-bottom:18px;">
+      Complete a mock interview first to generate a downloadable PDF performance report.
+    </p>
+    <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">Configure Interview</a>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if session_obj %}
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+{% endif %}
+{% endblock %}

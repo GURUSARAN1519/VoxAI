@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% from "components/mascot.html" import render_mascot %}
+{% from "components/waveform.html" import render_waveform %}
+
+{% block title %}VoxAI — AI Voice Interview Agent{% endblock %}
+
+{% block body_content %}
+{% include "components/navbar.html" %}
+
+<main>
+  <div class="container" style="padding-top:16px;">
+    {% include "components/flash_messages.html" %}
+  </div>
+  <section class="hero-section">
+    <div class="hero-backdrop-glow"></div>
+    <div class="container hero-grid">
+      <div>
+        <span class="badge badge-green">
+          <span class="badge-dot"></span>
+          Next-Gen Voice AI Interview Coach
+        </span>
+        <h1 class="hero-title">
+          Master Every Interview With an <span class="text-gradient">Intelligent Voice Agent</span>
+        </h1>
+        <p class="hero-description">
+          Upload your resume, step into an adaptive voice interview room, and get structured technical and communication feedback built for students, fresh graduates, and job seekers.
+        </p>
+
+        <div class="hero-cta-row">
+          <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-lg">
+            Start Interview
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </a>
+          <a href="#features" class="btn btn-secondary btn-lg">Explore Features</a>
+        </div>
+
+        <div class="hero-metrics">
+          <div>
+            <div class="hero-metric-val">7</div>
+            <div class="hero-metric-label">Modular AI Services</div>
+          </div>
+          <div>
+            <div class="hero-metric-val">10+</div>
+            <div class="hero-metric-label">Evaluation Rubric Metrics</div>
+          </div>
+          <div>
+            <div class="hero-metric-val">100%</div>
+            <div class="hero-metric-label">Resume-Personalized</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-stage-card">
+        <div style="width:100%; display:flex; align-items:center; justify-content:space-between;">
+          <span class="badge badge-olive">VoxAI Assistant</span>
+          <span id="hero-state-badge" class="badge badge-green"><span class="badge-dot"></span> AI Speaking</span>
+        </div>
+
+        {{ render_mascot(id='hero-mascot', size='lg', state='speaking') }}
+
+        <div style="width:100%;">
+          {{ render_waveform(id='hero-waveform', state='speaking', bars=28) }}
+        </div>
+
+        <div style="background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:14px 16px; width:100%; text-align:left;">
+          <div style="font-size:0.75rem; color:var(--accent-highlight); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">Sample Voice Prompt</div>
+          <p id="hero-state-caption" style="font-size:0.9rem; color:var(--text-primary);">
+            "Walk me through your REST API caching strategy from your latest Python project."
+          </p>
+        </div>
+
+        <div class="stage-controls" role="group" aria-label="Preview AI voice states">
+          <button type="button" class="stage-pill" data-hero-state="idle">Idle</button>
+          <button type="button" class="stage-pill active" data-hero-state="speaking">AI Speaking</button>
+          <button type="button" class="stage-pill" data-hero-state="listening">Listening</button>
+          <button type="button" class="stage-pill" data-hero-state="recording">Recording</button>
+          <button type="button" class="stage-pill" data-hero-state="processing">Processing</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-block" style="background:var(--bg-secondary); border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color);">
+    <div class="container">
+      <div class="section-header">
+        <span class="badge badge-olive">Interactive Product Preview</span>
+        <h2>One Unified Platform From Resume to Job Readiness</h2>
+        <p>Switch between core workspaces to preview how VoxAI connects resume intelligence, live voice practice, and performance analytics.</p>
+        <div style="margin-top:22px;">
+          <div class="tab-bar" data-tab-group="landing-preview">
+            <button type="button" class="tab-btn active" data-tab-target="preview-resume">Resume Analysis</button>
+            <button type="button" class="tab-btn" data-tab-target="preview-voice">Live Voice Room</button>
+            <button type="button" class="tab-btn" data-tab-target="preview-analytics">Performance Analytics</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="preview-resume" class="preview-panel active card-glass">
+        <div>
+          <span class="badge badge-green" style="margin-bottom:14px;">PDF Extraction &amp; Skill Mapping</span>
+          <h3 style="font-size:1.5rem; margin-bottom:12px;">Turn Your PDF Resume Into Tailored Interview Questions</h3>
+          <p class="text-secondary" style="margin-bottom:18px;">
+            Extract education, projects, internships, and technical stacks cleanly without inventing unverified details, then surface missing skills and job-role compatibility.
+          </p>
+          <a href="{{ url_for('workspace.resume_analysis') }}" class="btn btn-outline-green btn-sm">Open Resume Analyzer UI</a>
+        </div>
+        <div class="card" style="background:var(--bg-main);">
+          <div style="display:flex; justify-content:space-between; margin-bottom:14px;">
+            <span style="font-weight:600;">Backend Intern Readiness</span>
+            <span class="text-accent mono">86% Match</span>
+          </div>
+          <div class="progress-track" style="margin-bottom:18px;"><div class="progress-fill" style="width:86%;"></div></div>
+          <div class="skill-chip-list">
+            <span class="skill-chip">Python</span>
+            <span class="skill-chip">Flask</span>
+            <span class="skill-chip">SQLAlchemy</span>
+            <span class="skill-chip">REST APIs</span>
+            <span class="skill-chip missing">Gap: Unit Testing</span>
+            <span class="skill-chip missing">Gap: Docker</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="preview-voice" class="preview-panel card-glass">
+        <div>
+          <span class="badge badge-green" style="margin-bottom:14px;">Real-Time Voice Studio</span>
+          <h3 style="font-size:1.5rem; margin-bottom:12px;">Natural Spoken Q&amp;A With Live Transcript Controls</h3>
+          <p class="text-secondary" style="margin-bottom:18px;">
+            Hear questions spoken aloud, answer via microphone, inspect and edit your live transcript, retry answers, and track remaining interview time in a distraction-free room.
+          </p>
+          <a href="{{ url_for('workspace.interview_live') }}" class="btn btn-outline-green btn-sm">Open Live Interview Room UI</a>
+        </div>
+        <div class="card" style="background:var(--bg-main);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <span class="badge badge-green"><span class="badge-dot"></span> Question 2 of 5</span>
+            <span class="timer-pill">24:18</span>
+          </div>
+          <p style="font-size:0.95rem; margin-bottom:14px;">"How does session-based authentication differ from token authentication in Flask web apps?"</p>
+          {{ render_waveform(id='preview-wave-sample', state='listening', bars=20) }}
+        </div>
+      </div>
+
+      <div id="preview-analytics" class="preview-panel card-glass">
+        <div>
+          <span class="badge badge-green" style="margin-bottom:14px;">Dual-Layer Evaluation</span>
+          <h3 style="font-size:1.5rem; margin-bottom:12px;">Track Technical Depth Separately From Language Fluency</h3>
+          <p class="text-secondary" style="margin-bottom:18px;">
+            Inspect transparent scores for relevance, technical accuracy, completeness, grammar, and coherence, then export full reports or plan your roadmap.
+          </p>
+          <a href="{{ url_for('workspace.analytics') }}" class="btn btn-outline-green btn-sm">Open Analytics UI</a>
+        </div>
+        <div class="card" style="background:var(--bg-main);">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div>
+              <div class="text-secondary" style="font-size:0.8rem;">Technical Score</div>
+              <div class="stat-card-value text-accent" style="font-size:1.6rem;">88%</div>
+            </div>
+            <div>
+              <div class="text-secondary" style="font-size:0.8rem;">Communication Clarity</div>
+              <div class="stat-card-value" style="font-size:1.6rem;">82%</div>
+            </div>
+          </div>
+          <div class="progress-track" style="margin-top:10px;"><div class="progress-fill" style="width:85%;"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how-it-works" class="section-block">
+    <div class="container">
+      <div class="section-header">
+        <span class="badge badge-olive">Workflow</span>
+        <h2>How VoxAI Prepares You in Four Steps</h2>
+        <p>Every session adapts to your actual background and target role instead of asking generic question lists.</p>
+      </div>
+
+      <div class="grid-4">
+        <div class="card card-interactive">
+          <span class="step-number">STEP 01</span>
+          <h3 style="font-size:1.15rem; margin-bottom:10px;">Upload Your Resume</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Submit your PDF resume to map verified skills, projects, internships, and role gaps.</p>
+        </div>
+        <div class="card card-interactive">
+          <span class="step-number">STEP 02</span>
+          <h3 style="font-size:1.15rem; margin-bottom:10px;">Configure Interview</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Choose your job role, experience level, difficulty, interview mode, and optional job description.</p>
+        </div>
+        <div class="card card-interactive">
+          <span class="step-number">STEP 03</span>
+          <h3 style="font-size:1.15rem; margin-bottom:10px;">Speak &amp; Respond Live</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Answer voice prompts naturally with real-time soundwave states, live transcripts, and retry controls.</p>
+        </div>
+        <div class="card card-interactive">
+          <span class="step-number">STEP 04</span>
+          <h3 style="font-size:1.15rem; margin-bottom:10px;">Review &amp; Improve</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Get rubric-based evaluations, downloadable reports, trend charts, and a weekly mentor roadmap.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="section-block" style="background:var(--bg-secondary); border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color);">
+    <div class="container">
+      <div class="section-header">
+        <span class="badge badge-olive">Core Capabilities</span>
+        <h2>Designed Like a Real Technical Interview Studio</h2>
+        <p>Independent AI modules work together while keeping scoring transparent and reliable.</p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card card-interactive">
+          <div class="feature-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </div>
+          <h3 style="font-size:1.15rem; margin-bottom:8px;">Resume Intelligence</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Compare revised resumes over time, spot underrepresented skills, and get concrete improvement tips.</p>
+        </div>
+
+        <div class="card card-interactive">
+          <div class="feature-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          </div>
+          <h3 style="font-size:1.15rem; margin-bottom:8px;">Immersive Voice Room</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Clear status indicators for idle, AI speaking, listening, recording, processing, and mic errors.</p>
+        </div>
+
+        <div class="card card-interactive">
+          <div class="feature-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <h3 style="font-size:1.15rem; margin-bottom:8px;">Structured Answer Rubric</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Evaluates relevance, technical accuracy, missing concepts, and suggested improved responses.</p>
+        </div>
+
+        <div class="card card-interactive">
+          <div class="feature-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h3 style="font-size:1.15rem; margin-bottom:8px;">Transcript Fluency Check</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Measures grammar, vocabulary, sentence structure, and logical flow without guessing audio metrics.</p>
+        </div>
+
+        <div class="card card-interactive">
+          <div class="feature-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+          <h3 style="font-size:1.15rem; margin-bottom:8px;">Analytics &amp; PDF Reports</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Track score trends across interviews and export clean interview feedback reports to review offline.</p>
+        </div>
+
+        <div class="card card-interactive">
+          <div class="feature-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L15 8.5L22 9.5L17 14.5L18.2 21.5L12 18.2L5.8 21.5L7 14.5L2 9.5L9 8.5L12 2Z"/></svg>
+          </div>
+          <h3 style="font-size:1.15rem; margin-bottom:8px;">AI Career Mentor</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Personalized role recommendations, prioritized skill gaps, and actionable study roadmaps.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="benefits" class="section-block">
+    <div class="container">
+      <div class="section-header">
+        <span class="badge badge-olive">Who It Is Built For</span>
+        <h2>Confidence for Every Stage of Your Job Search</h2>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="badge badge-green" style="margin-bottom:14px;">College Students</span>
+          <h3 style="font-size:1.18rem; margin-bottom:10px;">Campus Placement Prep</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Practice explaining academic projects clearly and close core CS or domain gaps before placement drives.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-green" style="margin-bottom:14px;">Fresh Graduates</span>
+          <h3 style="font-size:1.18rem; margin-bottom:10px;">Overcome Interview Anxiety</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Rehearse HR, behavioral, and technical rounds aloud in a safe studio before facing real recruiters.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-green" style="margin-bottom:14px;">Job Seekers</span>
+          <h3 style="font-size:1.18rem; margin-bottom:10px;">Target Specific Job Descriptions</h3>
+          <p class="text-secondary" style="font-size:0.92rem;">Paste any job description, sharpen weak topics, and measure progress across mock sessions.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-block" style="padding-top:16px;">
+    <div class="container">
+      <div class="cta-banner">
+        <span class="badge badge-green" style="margin-bottom:16px;">Ready to Practice?</span>
+        <h2 style="font-size:clamp(1.7rem, 3vw, 2.4rem); margin-bottom:14px;">Step Into Your AI Voice Interview Studio</h2>
+        <p class="text-secondary" style="max-width:560px; margin:0 auto 28px;">
+          Explore the complete workspace UI, configure a mock interview, or preview the live voice interview room right now.
+        </p>
+        <div style="display:flex; justify-content:center; gap:14px; flex-wrap:wrap;">
+          <a href="{{ url_for('workspace.dashboard') }}" class="btn btn-primary btn-lg">Explore Dashboard</a>
+          <a href="{{ url_for('auth.signup') }}" class="btn btn-secondary btn-lg">Create Account UI</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+{% include "components/footer.html" %}
+{% endblock %}

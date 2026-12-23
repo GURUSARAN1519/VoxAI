@@ -1,0 +1,131 @@
+{% extends "layouts/app_shell.html" %}
+{% from "components/mascot.html" import render_mascot %}
+
+{% set active_page = 'resume' %}
+{% block title %}Resume Analysis — VoxAI{% endblock %}
+{% block topbar_title %}Resume Analysis{% endblock %}
+
+{% block main_content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Resume Intelligence</h1>
+    <p class="page-subtitle">Upload a PDF resume for PyMuPDF text extraction and Google Gemini structured analysis.</p>
+  </div>
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <span class="badge badge-olive">{{ resumes|length }} Saved</span>
+    {% if resumes|length >= 2 %}
+      <a href="{{ url_for('resumes.compare_resumes') }}" class="btn btn-outline-green btn-sm">Compare Versions</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:24px; align-items:start;">
+  <form id="resume-upload-form" method="POST" action="{{ url_for('resumes.upload_resume') }}" enctype="multipart/form-data" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2 style="font-size:1.15rem; margin-bottom:14px;">Upload &amp; Analyze PDF Resume</h2>
+
+    <div class="form-group">
+      <label class="form-label" for="resume-target-role">Target Job Role (Optional)</label>
+      <input class="form-input" id="resume-target-role" name="target_role" type="text" value="{{ default_role or '' }}" placeholder="e.g., Python Backend Developer">
+      <span class="form-hint">Helps Gemini highlight role-specific skill gaps and interview topics.</span>
+    </div>
+
+    <div id="resume-dropzone" class="upload-dropzone" tabindex="0" role="button" aria-label="Upload PDF resume" style="margin-bottom:16px;">
+      <input id="resume-file-input" name="resume_file" type="file" accept=".pdf,application/pdf" hidden required>
+      <div style="display:flex; justify-content:center; margin-bottom:12px;">
+        <div class="feature-icon-box" style="margin-bottom:0;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </div>
+      </div>
+      <div style="font-weight:600; margin-bottom:6px;">Drag &amp; drop your PDF resume here</div>
+      <div class="text-secondary" style="font-size:0.86rem; margin-bottom:14px;">Text-based PDF only • Max 5 MB</div>
+      <button type="button" id="resume-browse-btn" class="btn btn-outline-green btn-sm">Choose PDF File</button>
+    </div>
+
+    <div id="resume-file-status" class="notice-banner" style="margin-bottom:16px; display:none;"></div>
+
+    <button type="submit" id="resume-upload-submit" class="btn btn-primary btn-block">Upload, Extract &amp; Analyze</button>
+  </form>
+
+  <div class="card">
+    <div style="display:flex; align-items:center; gap:14px; margin-bottom:18px;">
+      {{ render_mascot(id='resume-mascot', size='sm', state='idle') }}
+      <div>
+        <span class="badge badge-green">PyMuPDF + Gemini</span>
+        <h2 style="font-size:1.15rem; margin-top:6px;">How Analysis Works</h2>
+      </div>
+    </div>
+    <ul style="display:flex; flex-direction:column; gap:12px; font-size:0.9rem; color:var(--text-secondary);">
+      <li><strong style="color:var(--text-primary);">1. Server Validation:</strong> Verifies `.pdf` signature, file size (≤ 5 MB), and safe storage outside public folders.</li>
+      <li><strong style="color:var(--text-primary);">2. PyMuPDF Extraction:</strong> Extracts clean text from every page without altering your original file.</li>
+      <li><strong style="color:var(--text-primary);">3. Grounded Gemini Review:</strong> Maps verified skills, projects, experience, strengths, gaps, and role compatibility without inventing missing facts.</li>
+      <li><strong style="color:var(--text-primary);">4. Version Tracking:</strong> Upload revised resumes anytime and compare score &amp; skill improvements.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+    <h2 style="font-size:1.15rem;">Your Uploaded Resumes</h2>
+    {% if resumes|length >= 2 %}
+      <a href="{{ url_for('resumes.compare_resumes') }}" class="btn btn-secondary btn-sm">Compare Two Versions</a>
+    {% endif %}
+  </div>
+
+  {% if resumes %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Filename</th>
+            <th>Size</th>
+            <th>Latest Score</th>
+            <th>Status</th>
+            <th>Uploaded</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for resume in resumes %}
+            {% set latest = resume.analyses[0] if resume.analyses else None %}
+            <tr>
+              <td style="font-weight:600;">{{ resume.original_filename }}</td>
+              <td class="mono">{{ resume.file_size_kb }} KB</td>
+              <td>
+                {% if latest and latest.overall_score is not none %}
+                  <span class="badge badge-green mono">{{ latest.overall_score|round(0)|int }}%</span>
+                {% else %}
+                  <span class="text-secondary">—</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if latest %}
+                  <span class="badge {% if latest.analysis_status == 'completed' %}badge-green{% elif latest.analysis_status == 'failed' %}badge-error{% else %}badge-olive{% endif %}">
+                    {{ latest.analysis_status|capitalize }}
+                  </span>
+                {% else %}
+                  <span class="badge badge-olive">Uploaded</span>
+                {% endif %}
+              </td>
+              <td class="text-secondary">{{ resume.uploaded_at.strftime('%b %d, %Y') }}</td>
+              <td>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <a href="{{ url_for('resumes.resume_detail', resume_id=resume.id) }}" class="btn btn-secondary btn-sm">View Analysis</a>
+                  <form method="POST" action="{{ url_for('resumes.delete_resume', resume_id=resume.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="notice-banner">
+      <span><strong>No resumes uploaded yet.</strong> Upload your PDF resume above to extract text and run your first AI analysis.</span>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
