@@ -15,8 +15,12 @@ def resolve_database_uri(raw_url, default_db_path=DEFAULT_DB_PATH):
     cleaned = (raw_url or "").strip()
     if not cleaned or cleaned == "sqlite:///app.db":
         return f"sqlite:///{default_db_path}"
+    if cleaned.startswith("postgresql+psycopg2://"):
+        return cleaned
     if cleaned.startswith("postgres://"):
-        return cleaned.replace("postgres://", "postgresql://", 1)
+        return cleaned.replace("postgres://", "postgresql+psycopg2://", 1)
+    if cleaned.startswith("postgresql://"):
+        return cleaned.replace("postgresql://", "postgresql+psycopg2://", 1)
     return cleaned
 
 

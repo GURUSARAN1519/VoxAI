@@ -355,10 +355,19 @@ class Phases9To12TestCase(unittest.TestCase):
 
         from backend.config.settings import build_engine_options, resolve_database_uri
 
-        pg_uri = resolve_database_uri("postgres://user:pass@host:5432/voxai")
-        self.assertEqual(pg_uri, "postgresql://user:pass@host:5432/voxai")
-        self.assertTrue(build_engine_options(pg_uri).get("pool_pre_ping"))
+        pg_uri_from_short = resolve_database_uri("postgres://user:pass@host:5432/voxai")
+        self.assertEqual(pg_uri_from_short, "postgresql+psycopg2://user:pass@host:5432/voxai")
+        self.assertEqual(
+            resolve_database_uri("postgresql://user:pass@host:5432/voxai"),
+            "postgresql+psycopg2://user:pass@host:5432/voxai",
+        )
+        self.assertEqual(
+            resolve_database_uri("postgresql+psycopg2://user:pass@host:5432/voxai"),
+            "postgresql+psycopg2://user:pass@host:5432/voxai",
+        )
+        self.assertTrue(build_engine_options(pg_uri_from_short).get("pool_pre_ping"))
         self.assertTrue(resolve_database_uri("").startswith("sqlite:///"))
+        self.assertEqual(build_engine_options("sqlite:///local.db"), {})
 
 
 if __name__ == "__main__":
