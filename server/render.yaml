@@ -1,14 +1,14 @@
+databases:
+  - name: voxai-db
+    plan: free
+
 services:
   - type: web
     name: voxai-voice-interview-agent
     runtime: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --workers 2 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT run:app
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: gunicorn --workers 2 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT server.wsgi:app
     healthCheckPath: /health
-    disk:
-      name: voxai-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: FLASK_ENV
         value: production
@@ -17,9 +17,9 @@ services:
       - key: SESSION_COOKIE_SECURE
         value: "1"
       - key: DATABASE_URL
-        value: sqlite:////var/data/app.db
-      - key: UPLOAD_FOLDER
-        value: /var/data/uploads
+        fromDatabase:
+          name: voxai-db
+          property: connectionString
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: SECRET_KEY

@@ -353,6 +353,13 @@ class Phases9To12TestCase(unittest.TestCase):
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.get_json(), {"status": "ok"})
 
+        from backend.config.settings import build_engine_options, resolve_database_uri
+
+        pg_uri = resolve_database_uri("postgres://user:pass@host:5432/voxai")
+        self.assertEqual(pg_uri, "postgresql://user:pass@host:5432/voxai")
+        self.assertTrue(build_engine_options(pg_uri).get("pool_pre_ping"))
+        self.assertTrue(resolve_database_uri("").startswith("sqlite:///"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

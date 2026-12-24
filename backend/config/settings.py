@@ -11,16 +11,28 @@ else:
     load_dotenv()
 
 
+def resolve_database_uri(raw_url, default_db_path=DEFAULT_DB_PATH):
+    cleaned = (raw_url or "").strip()
+    if not cleaned or cleaned == "sqlite:///app.db":
+        return f"sqlite:///{default_db_path}"
+    if cleaned.startswith("postgres://"):
+        return cleaned.replace("postgres://", "postgresql://", 1)
+    return cleaned
+
+
+def build_engine_options(db_uri):
+    if (db_uri or "").startswith("postgresql"):
+        return {"pool_pre_ping": True, "pool_recycle": 300}
+    return {}
+
+
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY") or os.urandom(32).hex()
     FLASK_ENV = os.getenv("FLASK_ENV", "development")
     DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
-    _raw_db_url = os.getenv("DATABASE_URL", "").strip()
-    if not _raw_db_url or _raw_db_url == "sqlite:///app.db":
-        SQLALCHEMY_DATABASE_URI = f"sqlite:///{DEFAULT_DB_PATH}"
-    else:
-        SQLALCHEMY_DATABASE_URI = _raw_db_url
+    SQLALCHEMY_DATABASE_URI = resolve_database_uri(os.getenv("DATABASE_URL", ""))
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = build_engine_options(SQLALCHEMY_DATABASE_URI)
     UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", "")
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
