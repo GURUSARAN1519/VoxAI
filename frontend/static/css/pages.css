@@ -344,12 +344,72 @@
   color: var(--accent-primary);
 }
 
+.circular-timer {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.circular-timer svg {
+  width: 66px;
+  height: 66px;
+  transform: rotate(-90deg);
+}
+
+.circular-timer-bg {
+  fill: none;
+  stroke: var(--border-color);
+  stroke-width: 5;
+}
+
+.circular-timer-progress {
+  fill: none;
+  stroke: var(--accent-primary);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s linear, stroke 0.25s ease;
+}
+
+.circular-timer.timer-warning .circular-timer-progress {
+  stroke: #f5a623;
+}
+
+.circular-timer.timer-critical .circular-timer-progress {
+  stroke: #ff4d4f;
+}
+
+.circular-timer-text {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.circular-timer.timer-warning .circular-timer-text {
+  color: #f5a623;
+}
+
+.circular-timer.timer-critical .circular-timer-text {
+  color: #ff4d4f;
+}
+
 .question-box {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-left: 3px solid var(--accent-primary);
   border-radius: var(--radius-md);
   padding: 20px;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.question-box.is-transitioning {
+  opacity: 0.45;
+  transform: translateY(4px);
 }
 
 .mic-control-bar {

@@ -15,13 +15,12 @@ function initPhase8InterviewRoom() {
   const sessionId = stageEl.dataset.sessionId ? parseInt(stageEl.dataset.sessionId, 10) : null;
   const initialIndex = parseInt(stageEl.dataset.initialIndex || "0", 10) || 0;
   let answeredCount = parseInt(stageEl.dataset.answeredCount || "0", 10) || 0;
+  const totalQuestions = parseInt(stageEl.dataset.sessionQuestions || "5", 10) || 5;
 
-  let cfg = {
-    role: stageEl.dataset.sessionRole || "Python Backend Developer",
+  const cfg = {
+    role: stageEl.dataset.sessionRole || "Software Engineer",
     type: stageEl.dataset.sessionType || "Technical",
     difficulty: stageEl.dataset.sessionDifficulty || "Medium",
-    duration: parseInt(stageEl.dataset.sessionDuration || "20", 10) || 20,
-    questions: parseInt(stageEl.dataset.sessionQuestions || "5", 10) || 5,
   };
 
   let realQuestions = [];
@@ -34,9 +33,11 @@ function initPhase8InterviewRoom() {
     }
   }
 
-  const hasSession = Boolean(sessionId && realQuestions.length > 0);
-  const totalQuestions = hasSession ? realQuestions.length : cfg.questions;
-  let currentIndex = hasSession ? Math.min(initialIndex, realQuestions.length - 1) : 0;
+  const hasSession = Boolean(sessionId);
+  let currentQuestion =
+    hasSession && initialIndex < realQuestions.length
+      ? realQuestions[initialIndex]
+      : null;
 
   const roleBadge = document.getElementById("live-role-badge");
   const modeBadge = document.getElementById("live-mode-badge");
@@ -45,6 +46,9 @@ function initPhase8InterviewRoom() {
   const answeredBadge = document.getElementById("live-answered-badge");
   const progressBar = document.getElementById("live-progress-bar");
   const timerEl = document.getElementById("live-timer");
+  const timerRing = document.getElementById("live-timer-ring");
+  const timerRingProgress = document.getElementById("live-timer-ring-progress");
+  const questionBox = document.getElementById("live-question-box");
   const questionText = document.getElementById("live-question-text");
   const questionCategory = document.getElementById("live-question-category");
   const stateCaption = document.getElementById("live-state-caption");
@@ -52,6 +56,10 @@ function initPhase8InterviewRoom() {
   const compatText = document.getElementById("voice-compat-text");
   const micErrorBanner = document.getElementById("mic-error-banner");
   const micErrorText = document.getElementById("mic-error-text");
+  const questionLoadingBar = document.getElementById("question-loading-bar");
+  const questionErrorBar = document.getElementById("question-error-bar");
+  const questionErrorText = document.getElementById("question-error-text");
+  const retryQuestionBtn = document.getElementById("btn-retry-question");
 
   const voiceSelect = document.getElementById("voice-select");
   const ttsPauseBtn = document.getElementById("btn-tts-pause-resume");
@@ -63,9 +71,7 @@ function initPhase8InterviewRoom() {
   const micTitle = document.getElementById("mic-status-title");
   const micSub = document.getElementById("mic-status-sub");
 
-  const startBtn = document.getElementById("btn-start-interview");
   const pauseBtn = document.getElementById("btn-pause-resume");
-  const skipBtn = document.getElementById("btn-skip-question");
   const endBtn = document.getElementById("btn-end-interview");
   const endConfirmBar = document.getElementById("end-confirm-bar");
   const endConfirmYesBtn = document.getElementById("btn-end-confirm-yes");
@@ -75,18 +81,28 @@ function initPhase8InterviewRoom() {
   const retryBtn = document.getElementById("btn-retry-answer");
   const clearBtn = document.getElementById("btn-clear-transcript");
   const submitBtn = document.getElementById("btn-submit-answer");
+  const evalOverlay = document.getElementById("eval-loading-overlay");
+  const evalOverlayTitle = document.getElementById("eval-overlay-title");
+  const evalOverlayText = document.getElementById("eval-overlay-text");
+  const evalRetryActions = document.getElementById("eval-retry-actions");
+  const retryEvalBtn = document.getElementById("btn-retry-eval");
 
   if (roleBadge) roleBadge.textContent = cfg.role;
   if (modeBadge) modeBadge.textContent = `${cfg.type} • ${cfg.difficulty}`;
 
-  let secondsRemaining = cfg.duration * 60;
+  const ANSWER_LIMIT_SECONDS = parseInt(stageEl.dataset.answerSeconds || "30", 10) || 30;
+  const RING_CIRCUMFERENCE = 169.65;
+
+  let secondsRemaining = ANSWER_LIMIT_SECONDS;
+  let answerDeadlineMs = null;
+  let answerStartedAtMs = null;
   let timerInterval = null;
   let isPaused = false;
-  let interviewStarted = false;
   let isSubmitting = false;
-  let questionShownAt = Date.now();
+  let isGeneratingQuestion = false;
   let currentState = "idle";
   let recognizer = null;
+  let startingRecording = false;
   let wavRecorder = speech && speech.createWavAudioRecorder ? speech.createWavAudioRecorder() : null;
   let capturedWavBlob = null;
 
@@ -95,46 +111,103 @@ function initPhase8InterviewRoom() {
       badge: "Idle",
       cls: "badge-green",
       caption: hasSession
-        ? "Press Start Interview to begin voice playback and timer."
-        : "No active session selected. Configure an interview to save real answers.",
+        ? "Preparing your next personalized question..."
+        : "Configure an interview session to start a real-time interview.",
     },
     speaking: {
       badge: "AI Speaking",
       cls: "badge-green",
-      caption: "AI interviewer is reading the current question aloud...",
+      caption: "AI interviewer is reading the question aloud. Your 60s timer starts after it finishes.",
     },
     listening: {
       badge: "Listening",
       cls: "badge-green",
-      caption: "Ready for your response. Start microphone recording or type below.",
+      caption: "Your 60-second answer timer is active. Speak clearly or edit your transcript below.",
     },
     recording: {
       badge: "Recording",
       cls: "badge-green",
-      caption: "Listening via microphone... Speak clearly, then stop to review transcript.",
+      caption: "Microphone active — speak your complete answer. Click Next Question when ready.",
     },
     processing: {
-      badge: "Saving Answer",
+      badge: "Processing",
       cls: "badge-olive",
-      caption: "Saving your answer transcript to the database...",
+      caption: "Saving your answer and preparing the next step...",
     },
     completed: {
       badge: "Interview Completed",
       cls: "badge-green",
-      caption: "Interview completed. Redirecting to summary...",
+      caption: "Interview completed. Redirecting to results...",
     },
     error: {
       badge: "Microphone Issue",
       cls: "badge-error",
-      caption: "Speech recognition unavailable or interrupted. Use manual transcript fallback below.",
+      caption: "Speech recognition interrupted. You can type your answer manually below.",
     },
   };
 
   function formatTime(secs) {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
+    const safeSecs = Math.max(0, secs);
+    const m = Math.floor(safeSecs / 60);
+    const s = safeSecs % 60;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
+
+  function updateTimerDisplay(secs) {
+    const clamped = Math.max(0, Math.min(ANSWER_LIMIT_SECONDS, secs));
+    if (timerEl) timerEl.textContent = formatTime(clamped);
+    if (timerRingProgress) {
+      const ratio = clamped / ANSWER_LIMIT_SECONDS;
+      timerRingProgress.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+    }
+    if (timerRing) {
+      timerRing.classList.remove("timer-warning", "timer-critical");
+      if (clamped <= 5) {
+        timerRing.classList.add("timer-critical");
+      } else if (clamped <= 10) {
+        timerRing.classList.add("timer-warning");
+      }
+    }
+  }
+
+  function stopAnswerTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    answerDeadlineMs = null;
+  }
+
+  function syncTimerFromDeadline() {
+    if (!answerDeadlineMs || isPaused || isSubmitting || isGeneratingQuestion) return;
+    const msLeft = answerDeadlineMs - Date.now();
+    const secsLeft = Math.max(0, Math.ceil(msLeft / 1000));
+    secondsRemaining = secsLeft;
+    updateTimerDisplay(secsLeft);
+    if (msLeft <= 0) {
+      stopAnswerTimer();
+      handleTimerExpired();
+    }
+  }
+
+  function startAnswerTimer(durationSecs) {
+    if (timerInterval && answerDeadlineMs) return;
+    stopAnswerTimer();
+    const total = typeof durationSecs === "number" ? durationSecs : ANSWER_LIMIT_SECONDS;
+    secondsRemaining = total;
+    if (!answerStartedAtMs) {
+      answerStartedAtMs = Date.now();
+    }
+    answerDeadlineMs = Date.now() + total * 1000;
+    updateTimerDisplay(total);
+    timerInterval = setInterval(syncTimerFromDeadline, 250);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      syncTimerFromDeadline();
+    }
+  });
 
   function showMicError(message) {
     if (micErrorBanner && micErrorText) {
@@ -146,6 +219,29 @@ function initPhase8InterviewRoom() {
   function hideMicError() {
     if (micErrorBanner) {
       micErrorBanner.style.display = "none";
+    }
+  }
+
+  function showQuestionLoading(visible) {
+    isGeneratingQuestion = visible;
+    if (questionLoadingBar) {
+      questionLoadingBar.style.display = visible ? "flex" : "none";
+    }
+    if (submitBtn) {
+      submitBtn.disabled = visible || isSubmitting;
+    }
+  }
+
+  function showQuestionError(message) {
+    if (questionErrorBar && questionErrorText) {
+      questionErrorText.textContent = message;
+      questionErrorBar.style.display = "flex";
+    }
+  }
+
+  function hideQuestionError() {
+    if (questionErrorBar) {
+      questionErrorBar.style.display = "none";
     }
   }
 
@@ -161,188 +257,147 @@ function initPhase8InterviewRoom() {
     }
     if (stateCaption) stateCaption.textContent = meta.caption;
 
-    document.querySelectorAll("[data-live-state]").forEach((pill) => {
-      pill.classList.toggle("active", pill.dataset.liveState === nextState);
-    });
-
-    if (micBtn) {
-      micBtn.classList.toggle("recording", nextState === "recording");
-      micBtn.classList.toggle("error", nextState === "error");
+    const isRec = nextState === "recording";
+    if (micBtn) micBtn.classList.toggle("is-recording", isRec);
+    if (startMicBtn) startMicBtn.disabled = isRec || isGeneratingQuestion;
+    if (stopMicBtn) stopMicBtn.disabled = !isRec;
+    if (micTitle) {
+      micTitle.textContent = isRec
+        ? "Recording Answer..."
+        : nextState === "speaking"
+          ? "AI Speaking..."
+          : "Microphone Standby";
     }
-    if (startMicBtn && stopMicBtn) {
-      const isRec = nextState === "recording";
-      startMicBtn.disabled = isRec || !speech || !speech.isRecognitionSupported();
-      stopMicBtn.disabled = !isRec;
+    if (micSub) {
+      micSub.textContent = isRec
+        ? "Live speech-to-text active (en-IN). Speak naturally."
+        : nextState === "speaking"
+          ? "Microphone will start automatically when AI finishes speaking."
+          : "Click Start Mic to resume recording or edit your transcript.";
     }
-    if (micTitle && micSub) {
-      if (nextState === "recording") {
-        micTitle.textContent = "Recording Speech...";
-        micSub.textContent = "Speak your answer aloud, then click Stop Recording";
-      } else if (nextState === "error") {
-        micTitle.textContent = "Microphone Unavailable";
-        micSub.textContent = "You can still type or paste your answer in the transcript box";
-      } else if (nextState === "speaking") {
-        micTitle.textContent = "AI Interviewer Speaking";
-        micSub.textContent = "Wait for question playback or click Start Mic to answer";
-      } else {
-        micTitle.textContent = "Microphone Standby";
-        micSub.textContent =
-          speech && speech.isRecognitionSupported()
-            ? "Click Start Mic to record your spoken response"
-            : "SpeechRecognition unsupported in this browser — type response below";
-      }
-    }
-  }
-
-  function currentQuestionObj() {
-    if (!hasSession) return null;
-    return realQuestions[currentIndex] || null;
-  }
-
-  function renderQuestion() {
-    const qObj = currentQuestionObj();
-    const displayNum = currentIndex + 1;
-    if (counterEl) counterEl.textContent = `Question ${displayNum} / ${totalQuestions}`;
-    if (answeredBadge) answeredBadge.textContent = `${answeredCount} Answered`;
-    if (progressBar) {
-      progressBar.style.width = `${Math.round((displayNum / Math.max(1, totalQuestions)) * 100)}%`;
-    }
-    if (qObj && questionText) {
-      questionText.textContent = `"${qObj.text}"`;
-    }
-    if (qObj && questionCategory) {
-      questionCategory.textContent = `${qObj.type} • ${qObj.difficulty}`;
-    }
-    if (submitBtn && qObj) {
-      submitBtn.disabled = Boolean(qObj.answered);
-      submitBtn.textContent = qObj.answered
-        ? "Already Submitted"
-        : displayNum === totalQuestions
-          ? "Submit Final Answer"
-          : "Submit Answer & Next";
-    }
-    questionShownAt = Date.now();
-  }
-
-  function populateVoices() {
-    if (!voiceSelect || !speech || !speech.isSynthesisSupported()) return;
-    const voices = speech.getVoices();
-    const previous = voiceSelect.value;
-    voiceSelect.innerHTML = "";
-    const defaultOpt = document.createElement("option");
-    defaultOpt.value = "";
-    defaultOpt.textContent = voices.length ? "Default System Voice" : "No system voices detected";
-    voiceSelect.appendChild(defaultOpt);
-
-    voices.forEach((v) => {
-      const opt = document.createElement("option");
-      opt.value = v.voiceURI;
-      opt.textContent = `${v.name} (${v.lang})`;
-      if (v.voiceURI === previous) opt.selected = true;
-      voiceSelect.appendChild(opt);
-    });
-  }
-
-  function updateTtsPauseLabel() {
-    if (!ttsPauseBtn || !speech) return;
-    if (!speech.isSynthesisSupported()) {
-      ttsPauseBtn.disabled = true;
-      return;
-    }
-    ttsPauseBtn.textContent = speech.isSpeechPaused() ? "Resume Speech" : "Pause Speech";
-  }
-
-  function speakCurrentQuestion() {
-    const qObj = currentQuestionObj();
-    const textToRead = qObj ? qObj.text : (questionText ? questionText.textContent.replace(/^"|"$/g, "") : "");
-    if (!textToRead || !speech) return;
-
-    if (!speech.isSynthesisSupported()) {
-      setLiveState("listening");
-      return;
-    }
-
-    if (recognizer && recognizer.isActive()) {
-      recognizer.stop();
-    }
-
-    speech.speak(textToRead, {
-      voiceURI: voiceSelect ? voiceSelect.value : "",
-      onStart: () => {
-        setLiveState("speaking");
-        updateTtsPauseLabel();
-      },
-      onPause: () => {
-        updateTtsPauseLabel();
-      },
-      onResume: () => {
-        setLiveState("speaking");
-        updateTtsPauseLabel();
-      },
-      onEnd: () => {
-        if (currentState === "speaking") {
-          setLiveState("listening");
-        }
-        updateTtsPauseLabel();
-      },
-      onError: (msg) => {
-        if (typeof showToast === "function") showToast(msg);
-        setLiveState("listening");
-        updateTtsPauseLabel();
-      },
-    });
-  }
-
-  function startTimer() {
-    if (timerInterval) return;
-    timerInterval = setInterval(() => {
-      if (!isPaused && secondsRemaining > 0) {
-        secondsRemaining -= 1;
-        if (timerEl) timerEl.textContent = formatTime(secondsRemaining);
-        if (secondsRemaining === 0 && typeof showToast === "function") {
-          showToast("Configured interview time elapsed. You may finish your answer or end the interview.");
-        }
-      }
-    }, 1000);
   }
 
   function checkCompatibility() {
     if (!speech) return;
-    const synthOk = speech.isSynthesisSupported();
-    const recOk = speech.isRecognitionSupported();
-    const secureOk = speech.isSecureContextForMic();
-    const warnings = [];
-
-    if (!recOk) {
-      warnings.push(
-        "SpeechRecognition is not supported in this browser (try Chrome or Edge for microphone speech-to-text). Manual typing fallback is enabled."
-      );
-      if (startMicBtn) startMicBtn.disabled = true;
-      if (micBtn) micBtn.classList.add("error");
-      showMicError(
-        "Your browser does not support the Web Speech Recognition API. Type your answer directly in the transcript box."
-      );
-    } else if (!secureOk) {
-      warnings.push("Microphone access requires HTTPS or localhost.");
+    const issues = [];
+    if (!speech.isSynthesisSupported()) {
+      issues.push("SpeechSynthesis is unavailable in this browser; read the question on screen.");
     }
-
-    if (!synthOk) {
-      warnings.push("Text-to-Speech (SpeechSynthesis) is unavailable in this browser; questions will display on screen.");
-      if (ttsPauseBtn) ttsPauseBtn.disabled = true;
-      if (repeatBtn) repeatBtn.disabled = true;
+    if (!speech.isRecognitionSupported()) {
+      issues.push("Web Speech Recognition is unavailable in this browser (Chrome/Edge recommended); type your answer below.");
     }
-
-    if (warnings.length && compatBanner && compatText) {
-      compatText.textContent = warnings.join(" ");
+    if (!speech.isSecureContextForMic()) {
+      issues.push("Microphone requires HTTPS or localhost.");
+    }
+    if (issues.length > 0 && compatBanner && compatText) {
+      compatText.textContent = issues.join(" ");
       compatBanner.style.display = "flex";
     }
+  }
+
+  function populateVoices() {
+    if (!speech || !voiceSelect) return;
+    const voices = speech.getVoices();
+    const prevVal = voiceSelect.value;
+    voiceSelect.innerHTML = '<option value="">Default System Voice</option>';
+    voices.forEach((v) => {
+      const opt = document.createElement("option");
+      opt.value = v.name;
+      opt.textContent = `${v.name} (${v.lang})`;
+      voiceSelect.appendChild(opt);
+    });
+    if (prevVal) voiceSelect.value = prevVal;
+  }
+
+  function updateSubmitButtonLabel() {
+    if (!submitBtn) return;
+    const currentNum = currentQuestion ? currentQuestion.order : Math.min(answeredCount + 1, totalQuestions);
+    submitBtn.textContent = currentNum >= totalQuestions ? "Finish Interview" : "Next Question";
+  }
+
+  function renderCurrentQuestion() {
+    if (!currentQuestion) return;
+    const currentNum = currentQuestion.order || answeredCount + 1;
+    const pct = Math.min(100, Math.round((currentNum / totalQuestions) * 100));
+
+    if (questionBox) {
+      questionBox.classList.add("is-transitioning");
+      setTimeout(() => questionBox.classList.remove("is-transitioning"), 220);
+    }
+
+    if (questionText) questionText.textContent = `"${currentQuestion.text}"`;
+    if (questionCategory) {
+      questionCategory.textContent = `• ${currentQuestion.type} • ${currentQuestion.difficulty || cfg.difficulty}`;
+    }
+    if (counterEl) counterEl.textContent = `Question ${currentNum} / ${totalQuestions}`;
+    if (answeredBadge) answeredBadge.textContent = `${answeredCount} Answered`;
+    if (progressBar) progressBar.style.width = `${pct}%`;
+
+    updateSubmitButtonLabel();
+    updateTimerDisplay(ANSWER_LIMIT_SECONDS);
+  }
+
+  function updateTtsPauseLabel() {
+    if (!ttsPauseBtn || !speech) return;
+    ttsPauseBtn.textContent = speech.isSpeechPaused() ? "Resume Speech" : "Pause Speech";
+  }
+
+  function beginAnsweringPhase() {
+    if (isPaused || isSubmitting || isGeneratingQuestion || !currentQuestion) return;
+    if (!answerDeadlineMs) {
+      answerStartedAtMs = Date.now();
+      startAnswerTimer(ANSWER_LIMIT_SECONDS);
+    }
+    if (speech && speech.isRecognitionSupported()) {
+      startRecording(false);
+    } else {
+      setLiveState("listening");
+    }
+  }
+
+  function speakCurrentQuestion(autoStartAnswering) {
+    if (!currentQuestion) return;
+    const shouldAutoStart = autoStartAnswering !== false;
+
+    if (shouldAutoStart) {
+      stopAnswerTimer();
+      stopRecording();
+    }
+
+    if (!speech || !speech.isSynthesisSupported()) {
+      if (shouldAutoStart) beginAnsweringPhase();
+      return;
+    }
+
+    setLiveState("speaking");
+    speech.speak(currentQuestion.text, {
+      voiceName: voiceSelect ? voiceSelect.value : "",
+      onStart: () => {
+        setLiveState("speaking");
+        updateTtsPauseLabel();
+      },
+      onEnd: () => {
+        updateTtsPauseLabel();
+        if (shouldAutoStart && currentState === "speaking") {
+          beginAnsweringPhase();
+        }
+      },
+      onError: () => {
+        updateTtsPauseLabel();
+        if (shouldAutoStart) {
+          beginAnsweringPhase();
+        } else {
+          setLiveState("listening");
+        }
+      },
+    });
   }
 
   function initRecognizer() {
     if (!speech || !speech.isRecognitionSupported()) return;
     recognizer = speech.createRecognizer({
       lang: "en-IN",
-      silenceTimeoutMs: 45000,
+      silenceTimeoutMs: Math.max(35000, ANSWER_LIMIT_SECONDS * 1000 + 5000),
       onStart: () => {
         hideMicError();
         setLiveState("recording");
@@ -363,61 +418,53 @@ function initPhase8InterviewRoom() {
           showToast(message);
         }
       },
-      onEnd: ({ manualStop, timedOut }) => {
+      onEnd: ({ manualStop }) => {
         if (wavRecorder && wavRecorder.isRecording()) {
           const blob = wavRecorder.stop();
           if (blob) capturedWavBlob = blob;
         }
-        const currentTranscript = transcriptEl ? transcriptEl.value.trim() : "";
-        if ((manualStop || timedOut) && !currentTranscript) {
-          const retryMsg =
-            "No speech was captured in your transcript. Please check your microphone, click Start Mic, and speak clearly—or type your answer below.";
-          showMicError(retryMsg);
-          if (typeof showToast === "function") {
-            showToast(retryMsg);
-          }
-        }
-        if (currentState === "recording") {
+        if (manualStop && currentState === "recording") {
           setLiveState("listening");
         }
       },
     });
   }
 
-  let startingRecording = false;
-
-  async function startRecording(clearFirst) {
-    if (startingRecording || (recognizer && recognizer.isActive())) {
-      return;
+  async function startRecording(clearExisting) {
+    if (startingRecording || isPaused || isSubmitting || isGeneratingQuestion) return;
+    if (speech && speech.isSpeaking()) {
+      speech.stopSpeaking();
     }
-    if (!speech || !speech.isRecognitionSupported() || !recognizer) {
-      showMicError("SpeechRecognition is unavailable in this browser. Please type your answer manually.");
-      setLiveState("error");
-      return;
+    if (!answerDeadlineMs && currentQuestion) {
+      answerStartedAtMs = Date.now();
+      startAnswerTimer(ANSWER_LIMIT_SECONDS);
     }
-    if (!speech.isSecureContextForMic()) {
-      showMicError("Microphone access requires HTTPS or localhost.");
-      setLiveState("error");
-      return;
-    }
-
     startingRecording = true;
-    speech.stopSpeaking();
 
     try {
-      const perm = await speech.requestMicrophonePermission();
-      if (!perm.granted) {
-        showMicError(perm.message);
+      if (clearExisting && transcriptEl) {
+        transcriptEl.value = "";
+        capturedWavBlob = null;
+        if (recognizer && recognizer.clearTranscript) recognizer.clearTranscript();
+      }
+      if (!recognizer) initRecognizer();
+      if (!recognizer) {
+        const msg = "SpeechRecognition is unavailable in this browser. Please type your answer below.";
+        showMicError(msg);
         setLiveState("error");
-        if (typeof showToast === "function") showToast(perm.message);
         return;
       }
 
-      hideMicError();
-      if (clearFirst && transcriptEl) {
-        transcriptEl.value = "";
-        capturedWavBlob = null;
+      if (speech && speech.requestMicrophonePermission) {
+        const perm = await speech.requestMicrophonePermission();
+        if (!perm.granted) {
+          showMicError(perm.message);
+          setLiveState("error");
+          if (typeof showToast === "function") showToast(perm.message);
+          return;
+        }
       }
+
       if (wavRecorder && !wavRecorder.isRecording()) {
         await wavRecorder.start();
       }
@@ -456,84 +503,79 @@ function initPhase8InterviewRoom() {
     return { ok: response.ok, status: response.status, data };
   }
 
-  async function handleStartInterview() {
-    if (!hasSession) {
-      isPaused = false;
-      startTimer();
-      speakCurrentQuestion();
-      return;
-    }
+  async function fetchNextQuestion() {
+    if (!hasSession) return;
+    hideQuestionError();
+    showQuestionLoading(true);
+    stopAnswerTimer();
+    stopRecording();
+    setLiveState("processing");
 
-    if (startBtn) {
-      startBtn.disabled = true;
-      startBtn.textContent = "Starting...";
-    }
-    const res = await postJson(`/interviews/${sessionId}/start`, {});
+    const res = await postJson(`/interviews/${sessionId}/next-question`, {});
+    showQuestionLoading(false);
+
     if (!res.ok) {
-      if (startBtn) {
-        startBtn.disabled = false;
-        startBtn.textContent = "Start Interview";
-      }
-      if (res.data && res.data.redirect_url) {
-        window.location.href = res.data.redirect_url;
-        return;
-      }
-      if (typeof showToast === "function") {
-        showToast((res.data && res.data.error) || "Unable to start interview session.");
-      }
+      setLiveState("idle");
+      showQuestionError(
+        (res.data && res.data.error) || "Unable to generate the next question. Please click Retry Question."
+      );
       return;
     }
 
-    interviewStarted = true;
-    isPaused = false;
-    if (startBtn) {
-      startBtn.textContent = "In Progress";
-      startBtn.disabled = true;
+    if (res.data && res.data.completed && res.data.completion_url) {
+      setLiveState("completed");
+      window.location.href = res.data.completion_url;
+      return;
     }
-    startTimer();
-    speakCurrentQuestion();
+
+    if (res.data && res.data.question) {
+      currentQuestion = res.data.question;
+      answeredCount = typeof res.data.answered_count === "number" ? res.data.answered_count : answeredCount;
+      capturedWavBlob = null;
+      answerStartedAtMs = null;
+      if (transcriptEl) transcriptEl.value = "";
+      if (recognizer && recognizer.clearTranscript) recognizer.clearTranscript();
+      renderCurrentQuestion();
+      speakCurrentQuestion(true);
+    }
   }
 
-  async function handleSubmitAnswer() {
-    if (isSubmitting) return;
-    const text = transcriptEl ? transcriptEl.value.trim() : "";
-    if (!text) {
+  async function submitCurrentAnswer(fromTimeout) {
+    if (isSubmitting || isGeneratingQuestion || !currentQuestion) return;
+
+    const rawText = transcriptEl ? transcriptEl.value.trim() : "";
+    if (!rawText && !fromTimeout) {
       if (typeof showToast === "function") {
-        showToast("Please record or type your answer before submitting.");
+        showToast("Please record or type your answer before moving to the next question.");
       }
       return;
     }
-
-    stopRecording();
-    if (speech) speech.stopSpeaking();
-
-    if (!hasSession) {
-      if (currentIndex + 1 < totalQuestions) {
-        currentIndex += 1;
-        if (transcriptEl) transcriptEl.value = "";
-        renderQuestion();
-        speakCurrentQuestion();
-      } else {
-        setLiveState("completed");
-      }
-      return;
-    }
-
-    const qObj = currentQuestionObj();
-    if (!qObj) return;
 
     isSubmitting = true;
+    stopAnswerTimer();
+    if (speech) speech.stopSpeaking();
+    stopRecording();
+
     if (submitBtn) submitBtn.disabled = true;
     setLiveState("processing");
 
-    const durationSeconds = Math.max(1, Math.round((Date.now() - questionShownAt) / 1000));
+    // Allow any pending SpeechRecognition final event to settle briefly before reading final text
+    await new Promise((resolve) => setTimeout(resolve, 220));
+
+    const finalAnswerText = transcriptEl ? transcriptEl.value.trim() : "";
+    const isUnanswered = fromTimeout && !finalAnswerText;
+    const durationSeconds = answerStartedAtMs
+      ? Math.min(ANSWER_LIMIT_SECONDS, Math.max(1, Math.round((Date.now() - answerStartedAtMs) / 1000)))
+      : ANSWER_LIMIT_SECONDS;
+
     let res;
-    if (capturedWavBlob) {
+    if (capturedWavBlob && finalAnswerText) {
       const fd = new FormData();
-      fd.append("question_id", String(qObj.id));
-      fd.append("answer_text", text);
+      fd.append("question_id", String(currentQuestion.id));
+      fd.append("answer_text", finalAnswerText);
       fd.append("answer_duration", String(durationSeconds));
-      fd.append("audio_file", capturedWavBlob, `answer_${qObj.id}.wav`);
+      fd.append("is_unanswered", isUnanswered ? "1" : "0");
+      fd.append("audio_file", capturedWavBlob, `answer_${currentQuestion.id}.wav`);
       const response = await fetch(`/interviews/${sessionId}/answers`, {
         method: "POST",
         headers: { "X-CSRFToken": csrfToken },
@@ -543,48 +585,91 @@ function initPhase8InterviewRoom() {
       res = { ok: response.ok, status: response.status, data };
     } else {
       res = await postJson(`/interviews/${sessionId}/answers`, {
-        question_id: qObj.id,
-        answer_text: text,
+        question_id: currentQuestion.id,
+        answer_text: finalAnswerText,
         answer_duration: durationSeconds,
+        is_unanswered: isUnanswered,
       });
     }
-    capturedWavBlob = null;
 
     isSubmitting = false;
+    if (submitBtn) submitBtn.disabled = false;
 
     if (!res.ok) {
-      if (submitBtn) submitBtn.disabled = false;
       setLiveState("listening");
       if (typeof showToast === "function") {
-        showToast((res.data && res.data.error) || "Could not save your answer.");
+        showToast((res.data && res.data.error) || "Failed to save answer. Your transcript is preserved—please retry.");
       }
       return;
     }
 
-    qObj.answered = true;
-    answeredCount = res.data.answered_count || answeredCount + 1;
+    answeredCount = (res.data && res.data.answered_count) || answeredCount + 1;
+    capturedWavBlob = null;
+    if (transcriptEl) transcriptEl.value = "";
+    if (recognizer && recognizer.clearTranscript) recognizer.clearTranscript();
 
-    if (res.data.all_answered) {
-      if (timerInterval) clearInterval(timerInterval);
-      setLiveState("completed");
-      window.location.href = res.data.completion_url;
+    if (res.data && res.data.all_answered) {
+      await runAutoEvaluation();
       return;
     }
 
-    // Advance to the next unanswered question
-    const nextUnanswered = realQuestions.findIndex((q, idx) => idx > currentIndex && !q.answered);
-    const anyUnanswered = realQuestions.findIndex((q) => !q.answered);
-    currentIndex = nextUnanswered !== -1 ? nextUnanswered : (anyUnanswered !== -1 ? anyUnanswered : currentIndex + 1);
+    await fetchNextQuestion();
+  }
 
-    if (transcriptEl) transcriptEl.value = "";
-    renderQuestion();
-    speakCurrentQuestion();
+  async function runAutoEvaluation() {
+    if (!hasSession) {
+      setLiveState("completed");
+      return;
+    }
+    stopAnswerTimer();
+    stopRecording();
+    if (speech) speech.stopSpeaking();
+    setLiveState("processing");
+
+    if (evalOverlay) evalOverlay.style.display = "block";
+    if (evalOverlayTitle) evalOverlayTitle.textContent = "Evaluating Your Interview Answers...";
+    if (evalOverlayText) {
+      evalOverlayText.textContent =
+        "Gemini AI is analyzing your answers for technical accuracy, relevance, and communication clarity. You will be redirected to your results automatically.";
+    }
+    if (evalRetryActions) evalRetryActions.style.display = "none";
+    if (submitBtn) submitBtn.disabled = true;
+
+    const response = await fetch(`/interviews/${sessionId}/evaluate`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        "X-CSRFToken": csrfToken,
+      },
+      body: JSON.stringify({}),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (response.ok && data && data.redirect_url) {
+      setLiveState("completed");
+      window.location.href = data.redirect_url;
+      return;
+    }
+
+    if (evalOverlayTitle) evalOverlayTitle.textContent = "AI Evaluation Paused";
+    if (evalOverlayText) {
+      evalOverlayText.textContent =
+        (data && data.error) || "Gemini AI could not evaluate your answers right now. Your saved answers are safe—click Retry AI Evaluation.";
+    }
+    if (evalRetryActions) evalRetryActions.style.display = "flex";
+  }
+
+  function handleTimerExpired() {
+    if (isSubmitting || isGeneratingQuestion) return;
+    submitCurrentAnswer(true);
   }
 
   async function finalizeInterview() {
+    stopAnswerTimer();
     stopRecording();
     if (speech) speech.stopSpeaking();
-    if (timerInterval) clearInterval(timerInterval);
 
     if (!hasSession) {
       setLiveState("completed");
@@ -601,16 +686,30 @@ function initPhase8InterviewRoom() {
   }
 
   // Initialize room
-  if (timerEl) timerEl.textContent = formatTime(secondsRemaining);
+  updateTimerDisplay(ANSWER_LIMIT_SECONDS);
   checkCompatibility();
   populateVoices();
   if (speech) speech.onVoicesChanged(populateVoices);
   initRecognizer();
-  renderQuestion();
-  setLiveState("idle");
 
-  if (startBtn) startBtn.addEventListener("click", handleStartInterview);
-  if (repeatBtn) repeatBtn.addEventListener("click", speakCurrentQuestion);
+  if (hasSession) {
+    if (currentQuestion) {
+      renderCurrentQuestion();
+      speakCurrentQuestion(true);
+    } else {
+      fetchNextQuestion();
+    }
+  } else {
+    setLiveState("idle");
+  }
+
+  if (retryQuestionBtn) {
+    retryQuestionBtn.addEventListener("click", fetchNextQuestion);
+  }
+
+  if (repeatBtn) {
+    repeatBtn.addEventListener("click", () => speakCurrentQuestion(false));
+  }
 
   if (ttsPauseBtn && speech) {
     ttsPauseBtn.addEventListener("click", () => {
@@ -629,11 +728,16 @@ function initPhase8InterviewRoom() {
       pauseBtn.textContent = isPaused ? "Resume" : "Pause";
       if (isPaused) {
         stopRecording();
+        stopAnswerTimer();
         if (speech && speech.isSpeaking()) speech.pauseSpeaking();
         setLiveState("idle");
       } else {
-        if (speech && speech.isSpeechPaused()) speech.resumeSpeaking();
-        else setLiveState("listening");
+        if (speech && speech.isSpeechPaused()) {
+          speech.resumeSpeaking();
+        } else {
+          startAnswerTimer(secondsRemaining > 0 ? secondsRemaining : ANSWER_LIMIT_SECONDS);
+          setLiveState("listening");
+        }
       }
       updateTtsPauseLabel();
     });
@@ -648,11 +752,11 @@ function initPhase8InterviewRoom() {
   if (startMicBtn) startMicBtn.addEventListener("click", () => startRecording(false));
   if (stopMicBtn) stopMicBtn.addEventListener("click", stopRecording);
 
-  if (clearBtn && transcriptEl) {
+  if (clearBtn) {
     clearBtn.addEventListener("click", () => {
-      stopRecording();
-      transcriptEl.value = "";
-      setLiveState("listening");
+      if (transcriptEl) transcriptEl.value = "";
+      capturedWavBlob = null;
+      if (recognizer && recognizer.clearTranscript) recognizer.clearTranscript();
     });
   }
 
@@ -663,22 +767,13 @@ function initPhase8InterviewRoom() {
     });
   }
 
-  if (skipBtn) {
-    skipBtn.addEventListener("click", () => {
-      stopRecording();
-      if (speech) speech.stopSpeaking();
-      if (currentIndex + 1 < totalQuestions) {
-        currentIndex += 1;
-        if (transcriptEl) transcriptEl.value = "";
-        renderQuestion();
-        speakCurrentQuestion();
-      } else if (endConfirmBar) {
-        endConfirmBar.style.display = "flex";
-      }
-    });
+  if (submitBtn) {
+    submitBtn.addEventListener("click", () => submitCurrentAnswer(false));
   }
 
-  if (submitBtn) submitBtn.addEventListener("click", handleSubmitAnswer);
+  if (retryEvalBtn) {
+    retryEvalBtn.addEventListener("click", runAutoEvaluation);
+  }
 
   if (endBtn && endConfirmBar) {
     endBtn.addEventListener("click", () => {
@@ -693,9 +788,4 @@ function initPhase8InterviewRoom() {
   if (endConfirmYesBtn) {
     endConfirmYesBtn.addEventListener("click", finalizeInterview);
   }
-
-  window.addEventListener("beforeunload", () => {
-    stopRecording();
-    if (speech) speech.stopSpeaking();
-  });
 }

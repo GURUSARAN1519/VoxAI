@@ -191,14 +191,14 @@ class Phase4DatabaseTestCase(unittest.TestCase):
         self.assertEqual(create_res.status_code, 200)
         create_html = create_res.get_data(as_text=True)
         self.assertIn("Backend Python Engineer", create_html)
-        self.assertIn("Kabir_CV.pdf", create_html)
+        self.assertIn("00:30", create_html)
 
         dash = self.client.get("/dashboard")
         self.assertEqual(dash.status_code, 200)
         dash_html = dash.get_data(as_text=True)
         self.assertIn("Backend Python Engineer", dash_html)
         self.assertIn("Kabir_CV.pdf", dash_html)
-        self.assertIn("Sessions configured", dash_html)
+        self.assertIn("In_progress", dash_html)
 
     def test_05_06_questions_answers_and_evaluation_relationships(self):
         user_id = self.create_and_login_user("Meera Nair", "meera@example.com")

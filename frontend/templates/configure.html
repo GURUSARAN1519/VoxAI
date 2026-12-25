@@ -110,8 +110,8 @@
       <textarea class="form-textarea" id="cfg-jd" name="job_description" placeholder="Paste key responsibilities, tech stack, or requirements from a job posting...">{{ form_values.job_description }}</textarea>
     </div>
 
-    <button type="submit" class="btn btn-primary btn-lg btn-block">
-      {{ 'Save Updated Configuration' if edit_mode else 'Save & Continue to Preparation' }}
+    <button type="submit" id="btn-configure-start" class="btn btn-primary btn-lg btn-block">
+      {{ 'Save & Start Interview' if edit_mode else 'Start Interview' }}
     </button>
   </form>
 
@@ -157,9 +157,58 @@
       </div>
     </div>
 
+    <div class="card" style="background:var(--bg-secondary); margin-bottom:16px; padding:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
+        <span style="font-weight:600; font-size:0.92rem;">Microphone Readiness Check (Optional)</span>
+        <span id="prep-mic-badge" class="badge badge-olive">Not Checked</span>
+      </div>
+      <p id="prep-mic-status" class="text-secondary" style="font-size:0.84rem; margin-bottom:10px;">
+        Test your microphone before starting, or click Start Interview directly.
+      </p>
+      <button type="button" id="btn-check-mic" class="btn btn-outline-green btn-sm">Check Microphone</button>
+    </div>
+
     <div class="notice-banner">
-      <span><strong>Next Step:</strong> Saving creates a configured session in SQLite and opens your Interview Preparation page.</span>
+      <span><strong>Direct Live Flow:</strong> Clicking Start Interview saves your session, opens the Live Interview Room, and generates your first personalized question automatically.</span>
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const checkBtn = document.getElementById("btn-check-mic");
+  const badgeEl = document.getElementById("prep-mic-badge");
+  const statusEl = document.getElementById("prep-mic-status");
+  if (!checkBtn || !badgeEl || !statusEl) return;
+
+  checkBtn.addEventListener("click", async () => {
+    const hasSpeechRec = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    const hasMedia = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    if (!hasMedia) {
+      badgeEl.className = "badge badge-olive";
+      badgeEl.textContent = "Text Fallback Ready";
+      statusEl.textContent = "Microphone capture is unavailable here. You can still type answers in the interview room.";
+      return;
+    }
+    badgeEl.textContent = "Checking...";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      badgeEl.className = "badge badge-green";
+      badgeEl.textContent = hasSpeechRec ? "Microphone Ready" : "Audio Ready (Type Fallback)";
+      statusEl.textContent = hasSpeechRec
+        ? "Microphone permission granted and Web Speech Recognition is supported."
+        : "Microphone granted, but SpeechRecognition requires Chrome/Edge (or type answers).";
+    } catch (err) {
+      badgeEl.className = "badge";
+      badgeEl.style.borderColor = "rgba(255,77,79,0.5)";
+      badgeEl.style.color = "#FFB8B8";
+      badgeEl.textContent = "Permission Blocked";
+      statusEl.textContent = "Microphone access was denied. Allow mic permission in browser settings or use text fallback.";
+    }
+  });
+})();
+</script>
 {% endblock %}

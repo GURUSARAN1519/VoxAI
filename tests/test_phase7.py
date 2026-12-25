@@ -151,40 +151,35 @@ class Phase7QuestionGenerationTestCase(unittest.TestCase):
             db.session.commit()
             session_id = session_obj.id
 
-        # Cannot enter live interview with session_id before questions exist
-        blocked_live = self.client.get(f"/interview/live?session_id={session_id}", follow_redirects=False)
-        self.assertEqual(blocked_live.status_code, 302)
-        self.assertIn(f"/interviews/{session_id}/prepare", blocked_live.headers["Location"])
-
-        prep_before = self.client.get(f"/interviews/{session_id}/prepare")
-        self.assertIn("Generate Questions", prep_before.get_data(as_text=True))
+        # Live interview room now loads directly and generates questions sequentially
+        live_entry = self.client.get(f"/interview/live?session_id={session_id}", follow_redirects=False)
+        self.assertEqual(live_entry.status_code, 200)
+        live_html = live_entry.get_data(as_text=True)
+        self.assertIn("00:30", live_html)
 
         first_set = build_fake_questions(5, interview_type="Mixed", difficulty="Medium", prefix="FirstSet")["questions"]
-        with patch("backend.routes.interviews.generate_interview_questions", return_value=first_set) as mock_gen:
-            tok = self.extract_csrf(prep_before)
+        with patch("backend.routes.interviews.generate_next_interview_question", return_value=first_set[0]) as mock_gen:
+            tok = self.extract_csrf(live_entry)
             gen_res = self.client.post(
-                f"/interviews/{session_id}/generate-questions",
-                data={"csrf_token": tok},
-                follow_redirects=True,
+                f"/interviews/{session_id}/next-question",
+                headers={"X-CSRFToken": tok},
+                json={},
             )
-            self.assertEqual(gen_res.status_code, 200)
+            self.assertEqual(gen_res.status_code, 201)
             self.assertEqual(mock_gen.call_count, 1)
             self.assertIn("Campus Tracker Flask API", mock_gen.call_args.kwargs["resume_text"])
-            html = gen_res.get_data(as_text=True)
-            self.assertIn("FirstSet 1:", html)
-            self.assertIn("Regenerate Questions", html)
-            # Candidate preview must NOT expose expected answers
-            self.assertNotIn("Key point 1A", html)
+            q1_data = gen_res.get_json()
+            self.assertIn("FirstSet 1:", q1_data["question"]["text"])
 
-            # Duplicate POST without regenerate=1 does not duplicate or overwrite
-            tok2 = self.extract_csrf(gen_res)
+            # Duplicate POST before answering Q1 returns existing Q1 without calling Gemini again
             dup_res = self.client.post(
-                f"/interviews/{session_id}/generate-questions",
-                data={"csrf_token": tok2},
-                follow_redirects=True,
+                f"/interviews/{session_id}/next-question",
+                headers={"X-CSRFToken": tok},
+                json={},
             )
+            self.assertEqual(dup_res.status_code, 200)
+            self.assertTrue(dup_res.get_json()["already_exists"])
             self.assertEqual(mock_gen.call_count, 1)
-            self.assertIn("Questions are already generated", dup_res.get_data(as_text=True))
 
         with self.app.app_context():
             saved_qs = (
@@ -192,29 +187,16 @@ class Phase7QuestionGenerationTestCase(unittest.TestCase):
                 .order_by(InterviewQuestion.question_order.asc())
                 .all()
             )
-            self.assertEqual(len(saved_qs), 5)
-            self.assertEqual([q.question_order for q in saved_qs], [1, 2, 3, 4, 5])
+            self.assertEqual(len(saved_qs), 1)
+            self.assertEqual(saved_qs[0].question_order, 1)
             self.assertEqual(saved_qs[0].expected_answer_points, ["Key point 1A", "Key point 1B"])
 
-        # Regenerate with regenerate=1 replaces questions cleanly
-        second_set = build_fake_questions(5, interview_type="Mixed", difficulty="Medium", prefix="SecondSet")["questions"]
-        with patch("backend.routes.interviews.generate_interview_questions", return_value=second_set):
-            tok3 = self.extract_csrf(self.client.get(f"/interviews/{session_id}/prepare"))
-            regen_res = self.client.post(
-                f"/interviews/{session_id}/generate-questions",
-                data={"csrf_token": tok3, "regenerate": "1"},
-                follow_redirects=True,
-            )
-            self.assertIn("SecondSet 1:", regen_res.get_data(as_text=True))
-            self.assertNotIn("FirstSet 1:", regen_res.get_data(as_text=True))
-
-        # Now Start Interview opens Live Interview Room with generated questions
+        # Live room reloads with the saved unanswered question
         live_res = self.client.get(f"/interview/live?session_id={session_id}")
         self.assertEqual(live_res.status_code, 200)
-        live_html = live_res.get_data(as_text=True)
-        self.assertIn("SecondSet 1:", live_html)
-        self.assertIn("SecondSet 5:", live_html)
-        self.assertNotIn("Key point 1A", live_html)
+        live_html2 = live_res.get_data(as_text=True)
+        self.assertIn("FirstSet 1:", live_html2)
+        self.assertNotIn("Key point 1A", live_html2)
 
     def test_13_14_unauthorized_access_and_gemini_error_handling(self):
         with self.assertRaises(QuestionGenerationConfigError):
@@ -257,31 +239,32 @@ class Phase7QuestionGenerationTestCase(unittest.TestCase):
             db.session.commit()
             sid = s.id
 
-        # Simulate API failure on owner request -> no fake questions saved
+        # Simulate API failure on owner request -> no fake questions saved, retryable 503
         with patch(
-            "backend.routes.interviews.generate_interview_questions",
+            "backend.routes.interviews.generate_next_interview_question",
             side_effect=QuestionGenerationError("Gemini rate limit reached."),
         ):
-            tok = self.extract_csrf(self.client.get(f"/interviews/{sid}/prepare"))
+            tok = self.extract_csrf(self.client.get(f"/interview/live?session_id={sid}"))
             fail_res = self.client.post(
-                f"/interviews/{sid}/generate-questions",
-                data={"csrf_token": tok},
-                follow_redirects=True,
+                f"/interviews/{sid}/next-question",
+                headers={"X-CSRFToken": tok},
+                json={},
             )
-            self.assertEqual(fail_res.status_code, 200)
-            self.assertIn("Gemini rate limit reached.", fail_res.get_data(as_text=True))
+            self.assertEqual(fail_res.status_code, 503)
+            self.assertIn("Gemini rate limit reached.", fail_res.get_json()["error"])
 
         with self.app.app_context():
             self.assertEqual(InterviewQuestion.query.filter_by(interview_session_id=sid).count(), 0)
 
-        # Cross-user POST to generate-questions blocked with 403
+        # Cross-user POST to next-question blocked with 403
         logout_tok = self.extract_csrf(self.client.get("/dashboard"))
         self.client.post("/logout", data={"csrf_token": logout_tok})
         self.create_and_login("Attacker", "attacker7@example.com")
         atk_tok = self.extract_csrf(self.client.get("/dashboard"))
         atk_res = self.client.post(
-            f"/interviews/{sid}/generate-questions",
-            data={"csrf_token": atk_tok},
+            f"/interviews/{sid}/next-question",
+            headers={"X-CSRFToken": atk_tok},
+            json={},
         )
         self.assertEqual(atk_res.status_code, 403)
 

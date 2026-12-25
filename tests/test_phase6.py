@@ -90,27 +90,23 @@ class Phase6ConfigurationTestCase(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(post_res.status_code, 302)
-        self.assertIn("/prepare", post_res.headers["Location"])
+        self.assertIn("/interview/live?session_id=", post_res.headers["Location"])
 
-        prep_res = self.client.get(post_res.headers["Location"])
-        self.assertEqual(prep_res.status_code, 200)
-        prep_html = prep_res.get_data(as_text=True)
-        self.assertIn("Full Stack Developer", prep_html)
-        self.assertIn("0–1 Years", prep_html)
-        self.assertIn("Mixed", prep_html)
-        self.assertIn("Hard", prep_html)
-        self.assertIn("30m / 10 Qs", prep_html)
-        self.assertIn("Aarav_Python_CV.pdf", prep_html)
-        self.assertIn("Build Flask APIs and SQL schemas.", prep_html)
-        self.assertIn("Edit Configuration", prep_html)
-        self.assertIn("Start Interview", prep_html)
+        live_direct_res = self.client.get(post_res.headers["Location"])
+        self.assertEqual(live_direct_res.status_code, 200)
+        live_direct_html = live_direct_res.get_data(as_text=True)
+        self.assertIn("Full Stack Developer", live_direct_html)
+        self.assertIn("Question 1 / 10", live_direct_html)
+        self.assertIn("00:30", live_direct_html)
+        self.assertNotIn("Generate Questions", live_direct_html)
 
         with self.app.app_context():
             saved = InterviewSession.query.filter_by(user_id=user_id).first()
             self.assertIsNotNone(saved)
-            self.assertEqual(saved.status, "configured")
+            self.assertEqual(saved.status, "in_progress")
             self.assertEqual(saved.duration, 30)
             self.assertEqual(saved.total_questions, 10)
+            self.assertEqual(InterviewQuestion.query.filter_by(interview_session_id=saved.id).count(), 0)
             session_id = saved.id
             db.session.add(
                 InterviewQuestion(
@@ -127,8 +123,8 @@ class Phase6ConfigurationTestCase(unittest.TestCase):
         self.assertEqual(live_res.status_code, 200)
         live_html = live_res.get_data(as_text=True)
         self.assertIn("Full Stack Developer", live_html)
-        self.assertIn("Question 1 / 1", live_html)
-        self.assertIn("30:00", live_html)
+        self.assertIn("Question 1 / 10", live_html)
+        self.assertIn("00:30", live_html)
 
     def test_02_invalid_configuration_rejected(self):
         self.create_and_login()
@@ -249,7 +245,7 @@ class Phase6ConfigurationTestCase(unittest.TestCase):
         upd_html = upd_res.get_data(as_text=True)
         self.assertIn("Interview configuration updated", upd_html)
         self.assertIn("Python Developer", upd_html)
-        self.assertIn("45m / 15 Qs", upd_html)
+        self.assertIn("Question 1 / 15", upd_html)
 
         with self.app.app_context():
             s = db.session.get(InterviewSession, session_id)

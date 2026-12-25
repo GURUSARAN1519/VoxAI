@@ -11,9 +11,9 @@
   <span id="voice-compat-text"></span>
 </div>
 
-{% if not session_obj or not session_questions %}
+{% if not session_obj %}
   <div class="notice-banner" style="margin-bottom:20px; justify-content:space-between; align-items:center; flex-wrap:wrap;">
-    <span><strong>No Session Attached:</strong> Configure an interview and generate Gemini questions so your answers are saved to SQLite.</span>
+    <span><strong>No Session Attached:</strong> Configure an interview to start a real-time AI voice interview.</span>
     <a href="{{ url_for('workspace.interview_configure') }}" class="btn btn-primary btn-sm">Configure Interview</a>
   </div>
 {% endif %}
@@ -26,9 +26,10 @@
       data-session-type="{{ session_obj.interview_type }}"
       data-session-difficulty="{{ session_obj.difficulty }}"
       data-session-duration="{{ session_obj.duration }}"
-      data-session-questions="{{ session_questions|length }}"
+      data-session-questions="{{ session_obj.total_questions }}"
       data-initial-index="{{ initial_index }}"
       data-answered-count="{{ answered_count }}"
+      data-answer-seconds="{{ answer_time_limit|default(30) }}"
     {% endif %}
   >
     <div class="studio-hud">
@@ -38,15 +39,23 @@
         <span id="live-status-badge" class="badge badge-green"><span class="badge-dot"></span> Idle</span>
       </div>
 
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         <span id="live-answered-badge" class="badge badge-olive mono">{{ answered_count }} Answered</span>
-        <span id="live-question-counter" class="badge badge-green mono">Question {{ initial_index + 1 }} / {{ session_questions|length if session_questions else 5 }}</span>
-        <span id="live-timer" class="timer-pill">{{ '%02d:00'|format(session_obj.duration if session_obj else 20) }}</span>
+        <span id="live-question-counter" class="badge badge-green mono">
+          Question {{ (answered_count + 1) if session_obj and answered_count < session_obj.total_questions else (session_obj.total_questions if session_obj else 1) }} / {{ session_obj.total_questions if session_obj else 5 }}
+        </span>
+        <div id="live-timer-ring" class="circular-timer" aria-label="30 second answer countdown">
+          <svg viewBox="0 0 64 64">
+            <circle class="circular-timer-bg" cx="32" cy="32" r="27"></circle>
+            <circle id="live-timer-ring-progress" class="circular-timer-progress" cx="32" cy="32" r="27" stroke-dasharray="169.65" stroke-dashoffset="0"></circle>
+          </svg>
+          <span id="live-timer" class="circular-timer-text">{{ '00:%02d'|format(answer_time_limit|default(30)) }}</span>
+        </div>
       </div>
     </div>
 
     <div class="progress-track">
-      <div id="live-progress-bar" class="progress-fill" style="width:20%;"></div>
+      <div id="live-progress-bar" class="progress-fill" style="width:{{ (((answered_count + 1) / session_obj.total_questions) * 100)|round(0)|int if session_obj and session_obj.total_questions else 20 }}%;"></div>
     </div>
 
     <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:14px; padding:10px 0;">
@@ -55,17 +64,29 @@
         {{ render_waveform(id='live-waveform', state='idle', bars=30) }}
       </div>
       <div id="live-state-caption" class="text-secondary" style="font-size:0.88rem;">
-        Session ready. Press Start Interview to hear the first question aloud.
+        Preparing your real-time AI interview session...
       </div>
     </div>
 
-    <div class="question-box">
+    <div id="question-loading-bar" class="notice-banner" style="display:none; justify-content:space-between; align-items:center; border-color:var(--border-glow); background:rgba(77,246,0,0.06);">
+      <span><strong>Generating next personalized question...</strong> Please wait while Gemini prepares your question.</span>
+      <span class="badge badge-green mono">AI Thinking</span>
+    </div>
+
+    <div id="question-error-bar" class="notice-banner" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-color:rgba(255,77,79,0.45); background:rgba(255,77,79,0.08); color:#FFB8B8;">
+      <span id="question-error-text"><strong>Could not generate question.</strong> Please retry without losing your progress.</span>
+      <button type="button" id="btn-retry-question" class="btn btn-primary btn-sm">Retry Question</button>
+    </div>
+
+    <div id="live-question-box" class="question-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
         <span style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent-highlight); font-weight:700;">
           Current Interview Question
-          {% if session_questions %}
-            • <span id="live-question-category">{{ session_questions[initial_index].type }} • {{ session_questions[initial_index].difficulty }}</span>
-          {% endif %}
+          <span id="live-question-category">
+            {% if session_questions and initial_index < session_questions|length %}
+              • {{ session_questions[initial_index].type }} • {{ session_questions[initial_index].difficulty }}
+            {% endif %}
+          </span>
         </span>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="btn-tts-pause-resume" class="btn btn-ghost btn-sm">Pause Speech</button>
@@ -73,17 +94,17 @@
         </div>
       </div>
       <p id="live-question-text" style="font-size:1.12rem; font-weight:500;">
-        {% if session_questions %}
+        {% if session_questions and initial_index < session_questions|length %}
           "{{ session_questions[initial_index].text }}"
+        {% elif session_obj %}
+          "Preparing your personalized question..."
         {% else %}
-          "Configure an interview session and generate questions to start a real voice interview."
+          "Configure an interview session to start a real-time voice interview."
         {% endif %}
       </p>
     </div>
 
-    {% if session_questions %}
-      <script id="session-questions-data" type="application/json">{{ session_questions|tojson }}</script>
-    {% endif %}
+    <script id="session-questions-data" type="application/json">{{ session_questions|tojson }}</script>
 
     <div id="mic-error-banner" class="notice-banner" style="display:none; border-color:rgba(255,77,79,0.45); background:rgba(255,77,79,0.08); color:#FFB8B8;">
       <span id="mic-error-text"><strong>Microphone Issue:</strong> Check microphone permissions or type your response manually below.</span>
@@ -97,6 +118,20 @@
       </div>
     </div>
 
+    <div id="eval-loading-overlay" class="card" style="display:none; border-color:var(--border-glow); background:rgba(16,18,15,0.96); text-align:center; padding:26px;">
+      <span class="badge badge-green" style="margin-bottom:10px;"><span class="badge-dot"></span> AI Evaluation In Progress</span>
+      <h2 id="eval-overlay-title" style="font-size:1.25rem; margin-bottom:6px;">Evaluating Your Interview Answers...</h2>
+      <p id="eval-overlay-text" class="text-secondary" style="font-size:0.9rem; margin-bottom:16px;">
+        Gemini AI is analyzing your answers for technical accuracy, relevance, and communication clarity. You will be redirected to your results automatically.
+      </p>
+      <div id="eval-retry-actions" style="display:none; justify-content:center; gap:12px; flex-wrap:wrap;">
+        <button type="button" id="btn-retry-eval" class="btn btn-primary btn-sm">Retry AI Evaluation</button>
+        {% if session_obj %}
+          <a href="{{ url_for('interviews.interview_complete', session_id=session_obj.id) }}" class="btn btn-secondary btn-sm">View Saved Answers</a>
+        {% endif %}
+      </div>
+    </div>
+
     <div class="mic-control-bar">
       <div style="display:flex; align-items:center; gap:14px;">
         <button type="button" id="btn-mic-toggle" class="mic-btn" aria-label="Toggle microphone recording">
@@ -104,16 +139,14 @@
         </button>
         <div>
           <div id="mic-status-title" style="font-weight:600; font-size:0.95rem;">Microphone Standby</div>
-          <div id="mic-status-sub" class="text-secondary" style="font-size:0.82rem;">Click Start Mic to record your spoken response</div>
+          <div id="mic-status-sub" class="text-secondary" style="font-size:0.82rem;">Microphone activates automatically after AI finishes speaking</div>
         </div>
       </div>
 
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" id="btn-mic-start" class="btn btn-outline-green btn-sm">Start Mic</button>
         <button type="button" id="btn-mic-stop" class="btn btn-secondary btn-sm" disabled>Stop Recording</button>
-        <button type="button" id="btn-start-interview" class="btn btn-primary btn-sm">Start Interview</button>
         <button type="button" id="btn-pause-resume" class="btn btn-secondary btn-sm">Pause</button>
-        <button type="button" id="btn-skip-question" class="btn btn-secondary btn-sm">Skip</button>
         <button type="button" id="btn-end-interview" class="btn btn-danger btn-sm">End Interview</button>
       </div>
     </div>
@@ -122,13 +155,19 @@
   <div style="display:flex; flex-direction:column; gap:20px;">
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; flex-wrap:wrap;">
-        <h2 style="font-size:1.08rem;">Candidate Response Transcript</h2>
+        <h2 style="font-size:1.08rem;">Live Candidate Transcript</h2>
         <button type="button" id="btn-clear-transcript" class="btn btn-ghost btn-sm">Clear Transcript</button>
       </div>
-      <textarea id="live-transcript" class="form-textarea" style="min-height:190px;" placeholder="Your live speech-to-text transcript will appear here. You can edit any text before submitting..."></textarea>
+      <textarea id="live-transcript" class="form-textarea" style="min-height:200px;" placeholder="Your live speech-to-text transcript will appear here as you speak (or type manually if needed)..."></textarea>
       <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
         <button type="button" id="btn-retry-answer" class="btn btn-secondary btn-sm">Retry Answer</button>
-        <button type="button" id="btn-submit-answer" class="btn btn-primary btn-sm" style="flex:1;">Submit Answer &amp; Next</button>
+        <button type="button" id="btn-submit-answer" class="btn btn-primary" style="flex:1;">
+          {% if session_obj and (answered_count + 1) >= session_obj.total_questions %}
+            Finish Interview
+          {% else %}
+            Next Question
+          {% endif %}
+        </button>
       </div>
     </div>
 

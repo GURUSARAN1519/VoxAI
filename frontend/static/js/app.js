@@ -6,7 +6,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initAuthForms();
   initResumeUpload();
   initInterviewConfigure();
-  initQuestionGenerationForm();
   initAnalyticsCharts();
   initMentorPage();
   initHistoryFilter();
@@ -411,21 +410,6 @@ function initInterviewConfigure() {
       questions: parseInt(questionsSelect.value, 10) || 5
     };
     sessionStorage.setItem("voxai_interview_cfg", JSON.stringify(config));
-  });
-}
-
-function initQuestionGenerationForm() {
-  const form = document.getElementById("generate-questions-form");
-  const btn = document.getElementById("btn-generate-questions");
-  if (!form || !btn) return;
-
-  form.addEventListener("submit", () => {
-    btn.disabled = true;
-    btn.textContent = "Generating Questions...";
-    const mascot = document.getElementById("prep-mascot");
-    if (mascot) {
-      mascot.dataset.state = "processing";
-    }
   });
 }
 

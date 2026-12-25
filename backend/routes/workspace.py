@@ -153,7 +153,7 @@ def interview_configure():
 @workspace_bp.route("/interview/live")
 @login_required
 def interview_live():
-    from flask import flash, redirect, url_for
+    from flask import current_app, redirect, url_for
 
     session_id = request.args.get("session_id", type=int)
     session_obj = None
@@ -169,11 +169,8 @@ def interview_live():
             return redirect(
                 url_for("interviews.interview_complete", session_id=session_obj.id)
             )
-        if not session_obj.questions:
-            flash("Please generate interview questions before starting the interview.", "warning")
-            return redirect(url_for("interviews.prepare_interview", session_id=session_obj.id))
 
-        for idx, q in enumerate(session_obj.questions):
+        for q in session_obj.questions:
             is_answered = any(a.user_id == g.current_user.id for a in q.answers)
             if is_answered:
                 answered_count += 1
@@ -193,6 +190,8 @@ def interview_live():
             if not q_item["answered"]:
                 initial_index = idx
                 break
+        else:
+            initial_index = len(session_questions)
 
     return render_template(
         "live_interview.html",
@@ -200,6 +199,7 @@ def interview_live():
         session_questions=session_questions,
         initial_index=initial_index,
         answered_count=answered_count,
+        answer_time_limit=current_app.config.get("ANSWER_TIME_LIMIT_SECONDS", 30),
     )
 
 

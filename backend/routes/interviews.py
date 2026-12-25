@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import os
 import tempfile
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.extensions import db
 from backend.models.interview import (
     AnswerEvaluation,
@@ -11,6 +11,7 @@ from backend.models.interview import (
     InterviewSession,
 )
 from backend.models.resume import Resume
+from backend.models.resume_analysis import ResumeAnalysis
 from backend.services.audio_analysis_service import analyze_audio_metrics
 from backend.services.evaluation_service import (
     EvaluationConfigError,
@@ -26,6 +27,7 @@ from backend.services.question_service import (
     QuestionGenerationConfigError,
     QuestionGenerationError,
     generate_interview_questions,
+    generate_next_interview_question,
 )
 from backend.utils.auth_helpers import login_required
 
@@ -189,16 +191,17 @@ def create_interview():
             status_code,
         )
 
+    now_utc = datetime.now(timezone.utc)
     new_session = InterviewSession(
         user_id=g.current_user.id,
-        status="configured",
+        status="in_progress",
+        started_at=now_utc,
         **cleaned,
     )
     db.session.add(new_session)
     db.session.commit()
 
-    flash("Interview session configured and saved.", "success")
-    return redirect(url_for("interviews.prepare_interview", session_id=new_session.id))
+    return redirect(url_for("workspace.interview_live", session_id=new_session.id))
 
 
 @interviews_bp.route("/interviews/<int:session_id>/prepare")
@@ -257,11 +260,13 @@ def edit_interview(session_id):
         session_obj.resume_id = cleaned["resume_id"]
         if session_obj.questions:
             InterviewQuestion.query.filter_by(interview_session_id=session_obj.id).delete()
-            session_obj.status = "configured"
+        session_obj.status = "in_progress"
+        if session_obj.started_at is None:
+            session_obj.started_at = datetime.now(timezone.utc)
         db.session.commit()
 
-        flash("Interview configuration updated. Generate questions when ready.", "success")
-        return redirect(url_for("interviews.prepare_interview", session_id=session_obj.id))
+        flash("Interview configuration updated.", "success")
+        return redirect(url_for("workspace.interview_live", session_id=session_obj.id))
 
     form_values = {
         "job_role": session_obj.job_role,
@@ -289,75 +294,6 @@ def edit_interview(session_id):
     )
 
 
-@interviews_bp.route("/interviews/<int:session_id>/generate-questions", methods=["POST"])
-@login_required
-def generate_questions(session_id):
-    session_obj = db.get_or_404(InterviewSession, session_id)
-    if session_obj.user_id != g.current_user.id:
-        abort(403)
-
-    if session_obj.status == "completed":
-        flash("Cannot generate questions for a completed interview.", "error")
-        return render_template("interview_detail.html", session_obj=session_obj), 400
-
-    regenerate = request.form.get("regenerate") == "1"
-    if session_obj.questions and not regenerate:
-        flash(
-            "Questions are already generated for this session. Use Regenerate Questions if you want a fresh set.",
-            "warning",
-        )
-        return redirect(url_for("interviews.prepare_interview", session_id=session_obj.id))
-
-    resume_text = None
-    if session_obj.resume_id is not None:
-        resume = db.session.get(Resume, session_obj.resume_id)
-        if resume is not None:
-            if resume.user_id != g.current_user.id:
-                abort(403)
-            resume_text = resume.extracted_text
-
-    try:
-        generated = generate_interview_questions(
-            job_role=session_obj.job_role,
-            experience_level=session_obj.experience_level,
-            interview_type=session_obj.interview_type,
-            difficulty=session_obj.difficulty,
-            total_questions=session_obj.total_questions,
-            resume_text=resume_text,
-            job_description=session_obj.job_description,
-            api_key=current_app.config.get("GEMINI_API_KEY"),
-            model_name=current_app.config.get("GEMINI_MODEL"),
-            timeout_seconds=current_app.config.get("GEMINI_TIMEOUT_SECONDS", 60),
-        )
-    except (QuestionGenerationConfigError, QuestionGenerationError) as exc:
-        flash(str(exc), "error")
-        return redirect(url_for("interviews.prepare_interview", session_id=session_obj.id))
-
-    if session_obj.questions:
-        InterviewQuestion.query.filter_by(interview_session_id=session_obj.id).delete()
-        db.session.flush()
-
-    for q_data in generated:
-        db.session.add(
-            InterviewQuestion(
-                interview_session_id=session_obj.id,
-                question_text=q_data["question_text"],
-                question_type=q_data["question_type"],
-                difficulty=q_data["difficulty"],
-                question_order=q_data["question_order"],
-                topic=q_data["topic"],
-                expected_answer_points=q_data["expected_answer_points"],
-                follow_up_questions=q_data["follow_up_questions"],
-            )
-        )
-
-    session_obj.status = "questions_ready"
-    db.session.commit()
-
-    flash(f"Generated {len(generated)} tailored interview questions!", "success")
-    return redirect(url_for("interviews.prepare_interview", session_id=session_obj.id))
-
-
 @interviews_bp.route("/interviews/<int:session_id>/start", methods=["POST"])
 @login_required
 def start_interview(session_id):
@@ -366,21 +302,18 @@ def start_interview(session_id):
         abort(403)
 
     if session_obj.status == "completed":
-        return (
-            jsonify(
-                {
-                    "error": "This interview session has already been completed.",
-                    "redirect_url": url_for("interviews.interview_complete", session_id=session_obj.id),
-                }
-            ),
-            400,
-        )
-
-    if not session_obj.questions:
-        return (
-            jsonify({"error": "Generate interview questions before starting the session."}),
-            400,
-        )
+        complete_url = url_for("interviews.interview_complete", session_id=session_obj.id)
+        if request.is_json:
+            return (
+                jsonify(
+                    {
+                        "error": "This interview session has already been completed.",
+                        "redirect_url": complete_url,
+                    }
+                ),
+                400,
+            )
+        return redirect(complete_url)
 
     now_utc = datetime.now(timezone.utc)
     if session_obj.started_at is None:
@@ -391,16 +324,197 @@ def start_interview(session_id):
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        return jsonify({"error": "Could not update interview start status."}), 500
+        if request.is_json:
+            return jsonify({"error": "Could not update interview start status."}), 500
+        flash("Could not start interview session.", "error")
+        return redirect(url_for("interviews.prepare_interview", session_id=session_obj.id))
+
+    live_url = url_for("workspace.interview_live", session_id=session_obj.id)
+    if request.is_json:
+        return (
+            jsonify(
+                {
+                    "status": session_obj.status,
+                    "started_at": session_obj.started_at.isoformat(),
+                    "redirect_url": live_url,
+                }
+            ),
+            200,
+        )
+    return redirect(live_url)
+
+
+@interviews_bp.route("/interviews/<int:session_id>/next-question", methods=["POST"])
+@login_required
+def next_question(session_id):
+    session_obj = db.get_or_404(InterviewSession, session_id)
+    if session_obj.user_id != g.current_user.id:
+        abort(403)
+
+    completion_url = url_for("interviews.interview_complete", session_id=session_obj.id)
+    if session_obj.status == "completed":
+        return jsonify({"completed": True, "completion_url": completion_url}), 200
+
+    existing_questions = (
+        InterviewQuestion.query.filter_by(interview_session_id=session_obj.id)
+        .order_by(InterviewQuestion.question_order.asc())
+        .all()
+    )
+
+    answered_ids = {
+        row[0]
+        for row in db.session.query(InterviewAnswer.interview_question_id)
+        .join(
+            InterviewQuestion,
+            InterviewAnswer.interview_question_id == InterviewQuestion.id,
+        )
+        .filter(
+            InterviewQuestion.interview_session_id == session_obj.id,
+            InterviewAnswer.user_id == g.current_user.id,
+        )
+        .all()
+    }
+
+    for q in existing_questions:
+        if q.id not in answered_ids:
+            return (
+                jsonify(
+                    {
+                        "already_exists": True,
+                        "question": {
+                            "id": q.id,
+                            "order": q.question_order,
+                            "text": q.question_text,
+                            "type": q.question_type,
+                            "difficulty": q.difficulty or session_obj.difficulty,
+                            "topic": q.topic or "",
+                            "answered": False,
+                        },
+                        "current_number": q.question_order,
+                        "total_questions": session_obj.total_questions,
+                        "answered_count": len(answered_ids),
+                    }
+                ),
+                200,
+            )
+
+    if len(existing_questions) >= session_obj.total_questions:
+        now_utc = datetime.now(timezone.utc)
+        session_obj.status = "completed"
+        if session_obj.completed_at is None:
+            session_obj.completed_at = now_utc
+        db.session.commit()
+        return jsonify({"completed": True, "completion_url": completion_url}), 200
+
+    resume_text = None
+    resume_analysis_dict = None
+    if session_obj.resume_id is not None:
+        resume = db.session.get(Resume, session_obj.resume_id)
+        if resume is not None:
+            if resume.user_id != g.current_user.id:
+                abort(403)
+            resume_text = resume.extracted_text
+            latest_analysis = (
+                ResumeAnalysis.query.filter_by(
+                    resume_id=resume.id,
+                    user_id=g.current_user.id,
+                    analysis_status="completed",
+                )
+                .order_by(ResumeAnalysis.created_at.desc())
+                .first()
+            )
+            if latest_analysis is not None:
+                resume_analysis_dict = {
+                    "technical_skills": latest_analysis.technical_skills_list,
+                    "projects": latest_analysis.project_summary if isinstance(latest_analysis.project_summary, list) else [],
+                    "experience": latest_analysis.experience_summary if isinstance(latest_analysis.experience_summary, list) else [],
+                    "certifications": latest_analysis.certifications_list,
+                }
+
+    previous_qa = []
+    for q in existing_questions:
+        ans_obj = next((a for a in q.answers if a.user_id == g.current_user.id), None)
+        previous_qa.append(
+            {
+                "order": q.question_order,
+                "question_text": q.question_text,
+                "topic": q.topic or "",
+                "answer_text": ans_obj.answer_text if ans_obj else "",
+            }
+        )
+
+    next_order = len(existing_questions) + 1
+    try:
+        q_data = generate_next_interview_question(
+            job_role=session_obj.job_role,
+            experience_level=session_obj.experience_level,
+            interview_type=session_obj.interview_type,
+            difficulty=session_obj.difficulty,
+            question_number=next_order,
+            total_questions=session_obj.total_questions,
+            resume_text=resume_text,
+            resume_analysis=resume_analysis_dict,
+            job_description=session_obj.job_description,
+            previous_qa=previous_qa,
+            api_key=current_app.config.get("GEMINI_API_KEY"),
+            model_name=current_app.config.get("GEMINI_MODEL"),
+            timeout_seconds=current_app.config.get("GEMINI_TIMEOUT_SECONDS", 45),
+        )
+    except QuestionGenerationConfigError as exc:
+        return jsonify({"error": str(exc), "retryable": False}), 500
+    except QuestionGenerationError as exc:
+        return jsonify({"error": str(exc), "retryable": True}), 503
+
+    new_q = InterviewQuestion(
+        interview_session_id=session_obj.id,
+        question_text=q_data["question_text"],
+        question_type=q_data["question_type"],
+        difficulty=q_data["difficulty"],
+        question_order=next_order,
+        topic=q_data["topic"],
+        expected_answer_points=q_data["expected_answer_points"],
+        follow_up_questions=q_data["follow_up_questions"],
+    )
+    now_utc = datetime.now(timezone.utc)
+    if session_obj.started_at is None:
+        session_obj.started_at = now_utc
+    session_obj.status = "in_progress"
+
+    try:
+        db.session.add(new_q)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        existing_q = InterviewQuestion.query.filter_by(
+            interview_session_id=session_obj.id,
+            question_order=next_order,
+        ).first()
+        if existing_q is None:
+            return jsonify({"error": "Could not save generated question."}), 500
+        new_q = existing_q
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Failed to save generated question."}), 500
 
     return (
         jsonify(
             {
-                "status": session_obj.status,
-                "started_at": session_obj.started_at.isoformat(),
+                "already_exists": False,
+                "question": {
+                    "id": new_q.id,
+                    "order": new_q.question_order,
+                    "text": new_q.question_text,
+                    "type": new_q.question_type,
+                    "difficulty": new_q.difficulty or session_obj.difficulty,
+                    "topic": new_q.topic or "",
+                    "answered": False,
+                },
+                "current_number": new_q.question_order,
+                "total_questions": session_obj.total_questions,
+                "answered_count": len(answered_ids),
             }
         ),
-        200,
+        201,
     )
 
 
@@ -419,11 +533,13 @@ def submit_answer(session_id):
         question_id_raw = payload.get("question_id")
         answer_text = (payload.get("answer_text") or "").strip()
         duration_raw = payload.get("answer_duration")
+        is_unanswered = bool(payload.get("is_unanswered"))
         audio_file = None
     else:
         question_id_raw = request.form.get("question_id")
         answer_text = (request.form.get("answer_text") or "").strip()
         duration_raw = request.form.get("answer_duration")
+        is_unanswered = request.form.get("is_unanswered") == "1"
         audio_file = request.files.get("audio_file")
 
     try:
@@ -436,7 +552,10 @@ def submit_answer(session_id):
         return jsonify({"error": "Question does not belong to this interview session."}), 404
 
     if not answer_text:
-        return jsonify({"error": "Please speak or type your answer before submitting."}), 400
+        if is_unanswered:
+            answer_text = "[Unanswered]"
+        else:
+            return jsonify({"error": "Please speak or type your answer before submitting."}), 400
 
     if len(answer_text) > 15000:
         return jsonify({"error": "Answer text exceeds maximum allowed length."}), 400
@@ -495,7 +614,7 @@ def submit_answer(session_id):
 
     try:
         db.session.flush()
-        total_qs = len(session_obj.questions)
+        total_qs = session_obj.total_questions or len(session_obj.questions)
         answered_count = (
             db.session.query(InterviewAnswer.interview_question_id)
             .join(
@@ -565,6 +684,13 @@ def evaluate_session(session_id):
     if session_obj.user_id != g.current_user.id:
         abort(403)
 
+    wants_json = (
+        request.is_json
+        or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+    )
+    detail_url = url_for("interviews.interview_detail", session_id=session_obj.id)
+
     answers_to_eval = []
     total_answers = 0
     for q in session_obj.questions:
@@ -575,12 +701,16 @@ def evaluate_session(session_id):
                     answers_to_eval.append((q, ans))
 
     if total_answers == 0:
+        if wants_json:
+            return jsonify({"error": "No candidate answers were recorded for this session yet.", "retryable": False}), 400
         flash("No candidate answers were recorded for this session yet.", "warning")
         return redirect(url_for("interviews.interview_complete", session_id=session_obj.id))
 
     if not answers_to_eval:
+        if wants_json:
+            return jsonify({"status": "evaluated", "evaluated_count": 0, "redirect_url": detail_url}), 200
         flash("All recorded answers in this session have already been evaluated.", "success")
-        return redirect(url_for("interviews.interview_detail", session_id=session_obj.id))
+        return redirect(detail_url)
 
     api_key = current_app.config.get("GEMINI_API_KEY")
     model_name = current_app.config.get("GEMINI_MODEL")
@@ -588,6 +718,28 @@ def evaluate_session(session_id):
 
     evaluated_now = 0
     for q, ans in answers_to_eval:
+        if (ans.answer_text or "").strip().startswith("[Unanswered"):
+            eval_record = AnswerEvaluation(
+                interview_answer_id=ans.id,
+                relevance_score=0.0,
+                technical_score=0.0,
+                conceptual_score=0.0,
+                problem_solving_score=0.0,
+                completeness_score=0.0,
+                communication_score=0.0,
+                grammar_score=0.0,
+                overall_score=0.0,
+                strengths=[],
+                weaknesses=["No response was recorded within the 30-second answering window."],
+                missing_concepts=list(q.expected_answer_points or []),
+                improvement_suggestion="Use the 30-second window to provide at least a structured summary of the core concept.",
+                improved_answer="Provide a concise definition, key steps, and one concrete example.",
+            )
+            db.session.add(eval_record)
+            db.session.commit()
+            evaluated_now += 1
+            continue
+
         try:
             content = evaluate_answer_content(
                 question_text=q.question_text,
@@ -613,6 +765,8 @@ def evaluate_session(session_id):
             FluencyEvaluationError,
         ) as exc:
             db.session.rollback()
+            if wants_json:
+                return jsonify({"error": str(exc), "retryable": True}), 503
             flash(str(exc), "error")
             return redirect(url_for("interviews.interview_complete", session_id=session_obj.id))
 
@@ -646,8 +800,10 @@ def evaluate_session(session_id):
         db.session.commit()
         evaluated_now += 1
 
+    if wants_json:
+        return jsonify({"status": "evaluated", "evaluated_count": evaluated_now, "redirect_url": detail_url}), 200
     flash(f"Successfully evaluated {evaluated_now} answer(s) with Gemini AI!", "success")
-    return redirect(url_for("interviews.interview_detail", session_id=session_obj.id))
+    return redirect(detail_url)
 
 
 @interviews_bp.route("/interviews/<int:session_id>/complete", methods=["GET", "POST"])
